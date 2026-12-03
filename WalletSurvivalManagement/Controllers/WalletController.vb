@@ -1,8 +1,6 @@
 Option Strict On
 
 Imports System
-Imports System.Collections.Generic
-Imports System.Globalization
 
 ''' <summary>Wallet menu: view, create, update, delete, survival estimate.</summary>
 Public NotInheritable Class WalletController
@@ -13,7 +11,7 @@ Public NotInheritable Class WalletController
 
     Public Shared Sub Run()
         Do
-            ShowMenu()
+            WalletView.DisplayMenu()
             Dim choice As Integer = ConsoleHelper.ReadChoice("Choose an option: ", 1, 6)
 
             Try
@@ -31,35 +29,9 @@ Public NotInheritable Class WalletController
         Loop
     End Sub
 
-    Private Shared Sub ShowMenu()
-        ConsoleHelper.PrintHeader("WALLETS")
-        Console.WriteLine("1. View all wallets and total balance")
-        Console.WriteLine("2. Create wallet")
-        Console.WriteLine("3. Update wallet name or balance")
-        Console.WriteLine("4. Delete wallet")
-        Console.WriteLine("5. Get survival estimate")
-        Console.WriteLine("6. Back")
-    End Sub
-
     Private Shared Sub ViewWallets()
         Dim wallets As List(Of Wallet) = WalletService.GetAllWallets()
-        ConsoleHelper.PrintHeader("ALL WALLETS")
-
-        If wallets.Count = 0 Then
-            ConsoleHelper.PrintInfo("No wallets yet.")
-            Return
-        End If
-
-        Console.WriteLine(ConsoleHelper.Fit("ID", 6) & ConsoleHelper.Fit("Name", 24) & "Balance".PadLeft(20))
-        Console.WriteLine(New String("-"c, 50))
-        For Each wallet As Wallet In wallets
-            Console.WriteLine(ConsoleHelper.Fit(wallet.WalletId.ToString(), 6) &
-                              ConsoleHelper.Fit(wallet.Name, 24) &
-                              ConsoleHelper.FormatMoney(wallet.BalanceCentavos).PadLeft(20))
-        Next
-        Console.WriteLine(New String("-"c, 50))
-        Console.WriteLine(ConsoleHelper.Fit("", 6) & ConsoleHelper.Fit("TOTAL", 24) &
-                          ConsoleHelper.FormatMoney(WalletService.GetTotalBalanceCentavos()).PadLeft(20))
+        WalletView.DisplayWallets(wallets, WalletService.GetTotalBalanceCentavos())
     End Sub
 
     Private Shared Sub CreateWallet()
@@ -71,7 +43,7 @@ Public NotInheritable Class WalletController
     End Sub
 
     Private Shared Sub UpdateWallet()
-        Dim walletId As Integer = ConsoleHelper.PickWalletId()
+        Dim walletId As Integer = ConsoleHelper.PickWalletId(WalletService.GetAllWallets())
         If walletId = 0 Then
             Return
         End If
@@ -85,7 +57,7 @@ Public NotInheritable Class WalletController
         Dim newName As String = wallet.Name
         Dim newBalance As Long = wallet.BalanceCentavos
 
-        Dim typedName As String = ConsoleHelper.ReadOptionalText("New name [Enter = keep """ & wallet.Name & """]: ")
+        Dim typedName As String = ConsoleHelper.ReadOptionalText("New name [Enter = keep """ & wallet.Name & """]: ", ConsoleHelper.MaxNameLength)
         If typedName.Length > 0 Then
             newName = typedName
         End If
@@ -107,7 +79,7 @@ Public NotInheritable Class WalletController
     End Sub
 
     Private Shared Sub DeleteWallet()
-        Dim walletId As Integer = ConsoleHelper.PickWalletId()
+        Dim walletId As Integer = ConsoleHelper.PickWalletId(WalletService.GetAllWallets())
         If walletId = 0 Then
             Return
         End If
@@ -125,7 +97,7 @@ Public NotInheritable Class WalletController
     End Sub
 
     Private Shared Sub ShowSurvivalEstimate()
-        Dim walletId As Integer = ConsoleHelper.PickWalletId()
+        Dim walletId As Integer = ConsoleHelper.PickWalletId(WalletService.GetAllWallets())
         If walletId = 0 Then
             Return
         End If
@@ -138,15 +110,7 @@ Public NotInheritable Class WalletController
 
         Dim days As Decimal? = WalletService.GetSurvivalEstimateDays(walletId, startDate, endDate)
 
-        Console.WriteLine()
-        If Not days.HasValue Then
-            ConsoleHelper.PrintInfo("Cannot estimate: this wallet has no spending in that period.")
-        ElseIf days.Value <= 0D Then
-            ConsoleHelper.PrintInfo("This wallet has no money left (estimate: 0 days).")
-        Else
-            ConsoleHelper.PrintInfo("At the average daily spending of that period, this wallet will last about " &
-                                    days.Value.ToString("N1", CultureInfo.InvariantCulture) & " day(s).")
-        End If
+        WalletView.DisplaySurvivalEstimate(days)
     End Sub
 
 End Class

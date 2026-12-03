@@ -3,6 +3,7 @@ Option Strict On
 Imports System
 Imports System.Collections.Generic
 Imports WalletSurvivalManagement.Algorithms
+Imports WalletSurvivalManagement.DataStructures
 
 ''' <summary>
 ''' Business logic for income and expense transactions.
@@ -22,7 +23,8 @@ Public NotInheritable Class TransactionService
 
     ''' <summary>Returns every transaction, newest first.</summary>
     Public Shared Function GetAllTransactions() As List(Of Transaction)
-        Return TransactionRepository.GetAll()
+        ' Return a snapshot copy so callers cannot mutate the collection used by processing.
+        Return BufferTransactions(TransactionRepository.GetAll()).GetAllTransactions()
     End Function
 
     ''' <summary>Returns the transaction with this id, or Nothing if it does not exist.</summary>
@@ -46,6 +48,23 @@ Public NotInheritable Class TransactionService
         Return TransactionRepository.GetByDateRange(startDate, endDate)
     End Function
 
+    ''' <summary>Returns categories of the requested transaction type.</summary>
+    Public Shared Function GetCategoriesByType(transactionType As String) As List(Of Category)
+        Return CategoryRepository.GetByType(transactionType)
+    End Function
+
+    ''' <summary>Returns category names indexed by their IDs for display.</summary>
+    Public Shared Function GetCategoryNames() As Dictionary(Of Integer, String)
+        Dim names As New Dictionary(Of Integer, String)()
+        For Each category As Category In CategoryRepository.GetByType(Transaction.TypeIncome)
+            names(category.CategoryId) = category.Name
+        Next
+        For Each category As Category In CategoryRepository.GetByType(Transaction.TypeExpense)
+            names(category.CategoryId) = category.Name
+        Next
+        Return names
+    End Function
+
     ' ------------------------------------------------------------------
     ' Search / sort / group (pure logic; no database access)
     ' ------------------------------------------------------------------
@@ -53,19 +72,30 @@ Public NotInheritable Class TransactionService
     ''' <summary>Finds a transaction with this id in the given list, or returns Nothing.</summary>
     Public Shared Function SearchByTransactionId(transactions As IEnumerable(Of Transaction),
                                                  transactionId As Integer) As Transaction
-        Return SearchingAlgorithm.LinearSearchByTransactionId(transactions, transactionId)
+        Return SearchingAlgorithm.LinearSearchByTransactionId(BufferTransactions(transactions), transactionId)
     End Function
 
     ''' <summary>Returns a sorted copy of the list, by amount.</summary>
     Public Shared Function SortByAmount(transactions As IEnumerable(Of Transaction),
                                         Optional ascending As Boolean = True) As List(Of Transaction)
-        Return SortingAlgorithm.BubbleSortByAmount(transactions, ascending)
+        Return SortingAlgorithm.BubbleSortByAmount(BufferTransactions(transactions), ascending)
     End Function
 
     ''' <summary>Totals expenses by category id.</summary>
     Public Shared Function GroupExpensesByCategory(
             transactions As IEnumerable(Of Transaction)) As Dictionary(Of Integer, Long)
-        Return ExpenseGroupingAlgorithm.GroupExpensesByCategory(transactions)
+        Return ExpenseGroupingAlgorithm.GroupExpensesByCategory(BufferTransactions(transactions))
+    End Function
+
+    ''' <summary>Copies a retrieved transaction sequence into the assigned in-memory collection.</summary>
+    Private Shared Function BufferTransactions(transactions As IEnumerable(Of Transaction)) As TransactionList
+        If transactions Is Nothing Then Throw New ArgumentNullException(NameOf(transactions))
+
+        Dim buffer As New TransactionList()
+        For Each entry As Transaction In transactions
+            buffer.AddTransaction(entry)
+        Next
+        Return buffer
     End Function
 
     ' ------------------------------------------------------------------
@@ -111,6 +141,7 @@ Public NotInheritable Class TransactionService
 
         ValidateBasic(entry.WalletId, entry.AmountCentavos)
         ValidateType(entry.Type)
+        ValidateDescription(entry.Description)
 
         Dim wallet As Wallet = RequireWallet(entry.WalletId)
         Dim category As Category = RequireCategory(entry.CategoryId)
@@ -123,6 +154,11 @@ Public NotInheritable Class TransactionService
         Dim existing As Transaction = TransactionRepository.GetById(entry.TransactionId)
         If existing Is Nothing Then
             Return False
+        End If
+
+        If IsSavingsContribution(existing.CategoryId) OrElse IsSavingsContribution(entry.CategoryId) Then
+            Throw New InvalidOperationException(
+                "Savings contribution transactions are managed by the Savings Goals menu and cannot be changed here.")
         End If
 
         ' Simulate the wallet balance after the repository reverses the old entry.
@@ -148,6 +184,12 @@ Public NotInheritable Class TransactionService
     ''' Returns False if the transaction does not exist.
     ''' </summary>
     Public Shared Function DeleteTransaction(transactionId As Integer) As Boolean
+        Dim entry As Transaction = TransactionRepository.GetById(transactionId)
+        If entry IsNot Nothing AndAlso IsSavingsContribution(entry.CategoryId) Then
+            Throw New InvalidOperationException(
+                "Savings contribution transactions are managed by the Savings Goals menu and cannot be deleted here.")
+        End If
+
         Return TransactionRepository.Delete(transactionId)
     End Function
 
@@ -163,6 +205,7 @@ Public NotInheritable Class TransactionService
                                               transactionDate As DateTime?) As Integer
         ValidateBasic(walletId, amountCentavos)
         ValidateType(transactionType)
+        ValidateDescription(description)
 
         Dim wallet As Wallet = RequireWallet(walletId)
         Dim category As Category = RequireCategory(categoryId)
@@ -221,12 +264,28 @@ Public NotInheritable Class TransactionService
         Return category
     End Function
 
+    Private Shared Function IsSavingsContribution(categoryId As Integer) As Boolean
+        Dim category As Category = CategoryRepository.GetById(categoryId)
+        Return category IsNot Nothing AndAlso
+               String.Equals(category.Name, SavingsService.SavingsCategoryName, StringComparison.OrdinalIgnoreCase)
+    End Function
+
     Private Shared Function Normalize(value As DateTime?) As DateTime
         If Not value.HasValue OrElse value.Value = DateTime.MinValue Then
             Return DateTime.Today
         End If
+
+        If value.Value.Date > DateTime.Today Then
+            Throw New ArgumentException("Transaction dates cannot be in the future.", NameOf(value))
+        End If
         Return value.Value.Date
     End Function
+
+    Private Shared Sub ValidateDescription(description As String)
+        If If(description, String.Empty).Trim().Length > 500 Then
+            Throw New ArgumentException("A description cannot exceed 500 characters.", NameOf(description))
+        End If
+    End Sub
 
     Private Shared Sub NormalizeInPlace(entry As Transaction)
         entry.Description = If(entry.Description, String.Empty).Trim()

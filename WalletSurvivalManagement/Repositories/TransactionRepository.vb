@@ -156,15 +156,7 @@ Public NotInheritable Class TransactionRepository
         Try
             Using connection As SqliteConnection = DatabaseConnection.GetConnection()
                 Using dbTransaction As SqliteTransaction = connection.BeginTransaction()
-                    Using command As SqliteCommand = connection.CreateCommand()
-                        command.Transaction = dbTransaction
-                        command.CommandText = InsertSql
-                        AddEntryParameters(command, entry)
-                        newId = Convert.ToInt32(command.ExecuteScalar())
-                    End Using
-
-                    AdjustWalletBalance(connection, dbTransaction, entry.WalletId,
-                                        SignedAmount(entry.Type, entry.AmountCentavos))
+                    newId = AddWithinTransaction(connection, dbTransaction, entry)
 
                     ' Nothing above is saved until this line; any error rolls everything back.
                     dbTransaction.Commit()
@@ -176,6 +168,25 @@ Public NotInheritable Class TransactionRepository
 
         entry.TransactionId = newId
         Return newId
+    End Function
+
+    ''' <summary>Inserts a transaction and adjusts its wallet inside a caller-owned transaction.</summary>
+    Friend Shared Function AddWithinTransaction(connection As SqliteConnection,
+                                                dbTransaction As SqliteTransaction,
+                                                entry As Transaction) As Integer
+        ValidateEntry(entry)
+
+        Using command As SqliteCommand = connection.CreateCommand()
+            command.Transaction = dbTransaction
+            command.CommandText = InsertSql
+            AddEntryParameters(command, entry)
+            Dim newId As Integer = Convert.ToInt32(command.ExecuteScalar())
+
+            AdjustWalletBalance(connection, dbTransaction, entry.WalletId,
+                                SignedAmount(entry.Type, entry.AmountCentavos))
+            entry.TransactionId = newId
+            Return newId
+        End Using
     End Function
 
     ''' <summary>
@@ -265,19 +276,29 @@ Public NotInheritable Class TransactionRepository
     End Function
 
     ''' <summary>Adds changeCentavos (can be negative) to a wallet, inside the caller's database transaction.</summary>
-    Private Shared Sub AdjustWalletBalance(connection As SqliteConnection,
+    Friend Shared Sub AdjustWalletBalance(connection As SqliteConnection,
                                            dbTransaction As SqliteTransaction,
                                            walletId As Integer,
                                            changeCentavos As Long)
         Using command As SqliteCommand = connection.CreateCommand()
             command.Transaction = dbTransaction
             command.CommandText =
-                "UPDATE Wallets SET BalanceCentavos = BalanceCentavos + @change WHERE WalletId = @walletId"
+                "UPDATE Wallets SET BalanceCentavos = BalanceCentavos + @change " &
+                "WHERE WalletId = @walletId AND BalanceCentavos + @change >= 0"
             command.Parameters.AddWithValue("@change", changeCentavos)
             command.Parameters.AddWithValue("@walletId", walletId)
 
             If command.ExecuteNonQuery() = 0 Then
-                Throw New InvalidOperationException($"Wallet {walletId} does not exist.")
+                Using checkCommand As SqliteCommand = connection.CreateCommand()
+                    checkCommand.Transaction = dbTransaction
+                    checkCommand.CommandText = "SELECT COUNT(*) FROM Wallets WHERE WalletId = @walletId"
+                    checkCommand.Parameters.AddWithValue("@walletId", walletId)
+                    If Convert.ToInt32(checkCommand.ExecuteScalar()) = 0 Then
+                        Throw New InvalidOperationException($"Wallet {walletId} does not exist.")
+                    End If
+                End Using
+
+                Throw New InvalidOperationException("This transaction would make the wallet balance negative.")
             End If
         End Using
     End Sub

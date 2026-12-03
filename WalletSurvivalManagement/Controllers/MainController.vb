@@ -14,8 +14,8 @@ Public NotInheritable Class MainController
 
     Public Shared Sub Run()
         Do
-            ShowMenu()
-            Dim choice As Integer = ConsoleHelper.ReadChoice("Choose an option: ", 1, 6)
+            MainMenuView.DisplayMenu()
+            Dim choice As Integer = ConsoleHelper.ReadChoice("Choose an option: ", 1, 7)
 
             Try
                 Select Case choice
@@ -24,9 +24,10 @@ Public NotInheritable Class MainController
                     Case 3 : BudgetController.Run()
                     Case 4 : SavingsController.Run()
                     Case 5 : ReportController.Run()
-                    Case 6
+                    Case 6 : CategoryController.Run()
+                    Case 7
                         If ConsoleHelper.Confirm("Exit the program?") Then
-                            Console.WriteLine("Goodbye!")
+                            MainMenuView.DisplayGoodbye()
                             Return
                         End If
                 End Select
@@ -35,16 +36,6 @@ Public NotInheritable Class MainController
                 ConsoleHelper.ShowError(ex)
             End Try
         Loop
-    End Sub
-
-    Private Shared Sub ShowMenu()
-        ConsoleHelper.PrintHeader("WALLET SURVIVAL MANAGEMENT - MAIN MENU")
-        Console.WriteLine("1. Wallets")
-        Console.WriteLine("2. Transactions")
-        Console.WriteLine("3. Budgets")
-        Console.WriteLine("4. Savings Goals")
-        Console.WriteLine("5. Reports")
-        Console.WriteLine("6. Exit")
     End Sub
 
 End Class

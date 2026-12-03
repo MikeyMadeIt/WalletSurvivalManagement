@@ -5,10 +5,10 @@ Imports System.Collections.Generic
 Imports WalletSurvivalManagement.Algorithms
 
 ''' <summary>
-''' Builds the report data shown by ReportController: expense totals per category and
+''' Builds report data for the console Views: expense totals per category and
 ''' budget status for a month. It reuses TransactionService, BudgetService and the
 ''' existing algorithms, so the numbers always match the other menus.
-''' Nothing here prints; the controller formats the output.
+''' Nothing here prints; the Views format the output.
 ''' </summary>
 Public NotInheritable Class ReportService
 

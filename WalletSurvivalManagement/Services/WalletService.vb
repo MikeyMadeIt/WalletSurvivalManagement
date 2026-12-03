@@ -25,6 +25,20 @@ Public NotInheritable Class WalletService
         Return WalletRepository.GetAll()
     End Function
 
+    ''' <summary>Repairs wallet ID gaps from older versions while preserving transaction links.</summary>
+    Public Shared Sub NormalizeWalletIds()
+        WalletRepository.NormalizeIdsIfNeeded()
+    End Sub
+
+    ''' <summary>Returns wallet names indexed by ID for transaction display.</summary>
+    Public Shared Function GetWalletNames() As Dictionary(Of Integer, String)
+        Dim names As New Dictionary(Of Integer, String)()
+        For Each wallet As Wallet In WalletRepository.GetAll()
+            names(wallet.WalletId) = wallet.Name
+        Next
+        Return names
+    End Function
+
     ''' <summary>Returns the wallet with this id, or Nothing if it does not exist.</summary>
     Public Shared Function GetWalletById(walletId As Integer) As Wallet
         Return WalletRepository.GetById(walletId)
@@ -122,6 +136,10 @@ Public NotInheritable Class WalletService
     Private Shared Sub ValidateName(name As String)
         If String.IsNullOrWhiteSpace(name) Then
             Throw New ArgumentException("The wallet name cannot be empty.", NameOf(name))
+        End If
+
+        If name.Trim().Length > 100 Then
+            Throw New ArgumentException("The wallet name cannot exceed 100 characters.", NameOf(name))
         End If
     End Sub
 

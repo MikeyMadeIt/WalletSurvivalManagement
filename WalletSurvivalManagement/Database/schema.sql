@@ -8,7 +8,7 @@
 --   * Money is stored as INTEGER centavos (PHP 150.75 -> 15075), never REAL.
 --     Column names end in "Centavos" so the unit is always obvious.
 --   * Dates are TEXT in 'yyyy-MM-dd' format (sorts correctly as text).
---   * Type is TEXT: 'Income' or 'Expense' (matches the TransactionType enum).
+--   * Type is TEXT: 'Income' or 'Expense' (matches Transaction.Type constants).
 -- =====================================================================
 
 PRAGMA foreign_keys = ON;

@@ -2,6 +2,7 @@ Module Program
     Sub Main(args As String())
         Try
             DatabaseInitializer.Initialize()
+            WalletService.NormalizeWalletIds()
         Catch ex As Exception
             Console.WriteLine("Database error: " & ex.Message)
             Console.WriteLine("Press Enter to exit...")

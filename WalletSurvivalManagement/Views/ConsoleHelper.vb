@@ -5,13 +5,15 @@ Imports System.Collections.Generic
 Imports System.Globalization
 
 ''' <summary>
-''' Shared console helpers for every controller.
+''' Shared console input and presentation helpers used by the Views.
 ''' Every Read* method loops until the input is valid, so bad input never crashes a menu.
 ''' Money is typed in pesos (150.75) and converted to integer centavos (15075).
 ''' </summary>
 Public Module ConsoleHelper
 
     Private Const MaxPesos As Decimal = 1000000000D
+    Public Const MaxNameLength As Integer = 100
+    Public Const MaxDescriptionLength As Integer = 500
 
     ' ------------------------------------------------------------------
     ' Output
@@ -19,10 +21,35 @@ Public Module ConsoleHelper
 
     Public Sub PrintHeader(title As String)
         Console.WriteLine()
-        Console.WriteLine("========================================")
-        Console.WriteLine("  " & title)
-        Console.WriteLine("========================================")
+        Console.WriteLine("┌─ " & title & " " & New String("─"c, Math.Max(0, 50 - title.Length)) & "┐")
     End Sub
+
+    ''' <summary>Displays a consistently numbered, framed menu.</summary>
+    Public Sub PrintMenu(title As String, ParamArray choices As String())
+        If choices Is Nothing Then Throw New ArgumentNullException(NameOf(choices))
+
+        Dim innerWidth As Integer = Math.Max(42, title.Length + 2)
+        For Each choice As String In choices
+            innerWidth = Math.Max(innerWidth, choice.Length + 9)
+        Next
+
+        Console.WriteLine()
+        Console.WriteLine("╭" & New String("─"c, innerWidth) & "╮")
+        Console.WriteLine("│" & CenterText(title, innerWidth) & "│")
+        Console.WriteLine("├" & New String("─"c, innerWidth) & "┤")
+        For index As Integer = 0 To choices.Length - 1
+            Dim label As String = (index + 1).ToString(CultureInfo.InvariantCulture).PadLeft(2) & "  " & choices(index)
+            Console.WriteLine("│ " & label.PadRight(innerWidth - 2) & " │")
+        Next
+        Console.WriteLine("╰" & New String("─"c, innerWidth) & "╯")
+    End Sub
+
+    Private Function CenterText(value As String, width As Integer) As String
+        Dim text As String = If(value, String.Empty)
+        If text.Length >= width Then Return text.Substring(0, width)
+        Dim leftPadding As Integer = (width - text.Length) \ 2
+        Return New String(" "c, leftPadding) & text & New String(" "c, width - text.Length - leftPadding)
+    End Function
 
     Public Sub PrintInfo(message As String)
         Console.WriteLine(message)
@@ -45,12 +72,6 @@ Public Module ConsoleHelper
         Else
             PrintError("Something went wrong: " & message)
         End If
-    End Sub
-
-    Public Sub Pause()
-        Console.WriteLine()
-        Console.Write("Press Enter to continue...")
-        Console.ReadLine()
     End Sub
 
     ''' <summary>150.75 pesos is stored as 15075 centavos. Shows it as "PHP 150.75".</summary>
@@ -99,21 +120,31 @@ Public Module ConsoleHelper
     End Function
 
     ''' <summary>Reads a non-empty string.</summary>
-    Public Function ReadText(prompt As String) As String
+    Public Function ReadText(prompt As String, Optional maxLength As Integer = MaxNameLength) As String
         Do
             Console.Write(prompt)
             Dim raw As String = ReadLineOrExit()
-            If raw.Length > 0 Then
-                Return raw
+            If Not String.IsNullOrWhiteSpace(raw) AndAlso raw.Trim().Length <= maxLength Then
+                Return raw.Trim()
             End If
-            PrintError("This cannot be empty.")
+            If String.IsNullOrWhiteSpace(raw) Then
+                PrintError("This cannot be empty.")
+            Else
+                PrintError("Use no more than " & maxLength.ToString(CultureInfo.InvariantCulture) & " characters.")
+            End If
         Loop
     End Function
 
     ''' <summary>Reads a string that may be left empty (returns "" when the user just presses Enter).</summary>
-    Public Function ReadOptionalText(prompt As String) As String
-        Console.Write(prompt)
-        Return ReadLineOrExit()
+    Public Function ReadOptionalText(prompt As String, Optional maxLength As Integer = MaxDescriptionLength) As String
+        Do
+            Console.Write(prompt)
+            Dim raw As String = ReadLineOrExit()
+            If raw.Trim().Length <= maxLength Then
+                Return raw.Trim()
+            End If
+            PrintError("Use no more than " & maxLength.ToString(CultureInfo.InvariantCulture) & " characters.")
+        Loop
     End Function
 
     ''' <summary>Reads an ID: a whole number greater than 0.</summary>
@@ -221,6 +252,10 @@ Public Module ConsoleHelper
             Dim value As DateTime
             If DateTime.TryParseExact(raw, "yyyy-MM-dd", CultureInfo.InvariantCulture,
                                       DateTimeStyles.None, value) Then
+                If value.Date > DateTime.Today Then
+                    PrintError("Transaction dates cannot be in the future.")
+                    Continue Do
+                End If
                 Return value
             End If
             PrintError("Invalid date. Use the format yyyy-MM-dd, for example 2026-12-03.")
@@ -239,6 +274,10 @@ Public Module ConsoleHelper
             Dim parsed As DateTime
             If DateTime.TryParseExact(raw, "yyyy-MM-dd", CultureInfo.InvariantCulture,
                                       DateTimeStyles.None, parsed) Then
+                If parsed.Date > DateTime.Today Then
+                    PrintError("Transaction dates cannot be in the future.")
+                    Continue Do
+                End If
                 value = parsed
                 Return True
             End If
@@ -276,7 +315,7 @@ Public Module ConsoleHelper
         Loop
     End Function
 
-    ''' <summary>Reads a year 2000 - 2100; Enter = the current year.</summary>
+    ''' <summary>Reads a valid calendar year; Enter = the current year.</summary>
     Public Function ReadYear() As Integer
         Do
             Console.Write("Year [Enter = current year]: ")
@@ -287,10 +326,10 @@ Public Module ConsoleHelper
 
             Dim value As Integer
             If Integer.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, value) _
-               AndAlso value >= 2000 AndAlso value <= 2100 Then
+               AndAlso value >= 1 AndAlso value <= 9999 Then
                 Return value
             End If
-            PrintError("Enter a year from 2000 to 2100.")
+            PrintError("Enter a year from 1 to 9999.")
         Loop
     End Function
 
@@ -311,9 +350,8 @@ Public Module ConsoleHelper
 
     ''' <summary>Asks Income or Expense and returns the matching Transaction.Type text.</summary>
     Public Function ReadTransactionType() As String
-        Console.WriteLine("1. Income")
-        Console.WriteLine("2. Expense")
-        Dim choice As Integer = ReadChoice("Type: ", 1, 2)
+        PrintMenu("TRANSACTION TYPE", "Income", "Expense")
+        Dim choice As Integer = ReadChoice("Choose a type: ", 1, 2)
         If choice = 1 Then
             Return Transaction.TypeIncome
         End If
@@ -321,70 +359,42 @@ Public Module ConsoleHelper
     End Function
 
     ' ------------------------------------------------------------------
-    ' Pickers: list the choices, then make the user pick a valid ID
+    ' Pickers show sequential choice numbers and return the selected database ID.
     ' ------------------------------------------------------------------
 
     ''' <summary>Lists the wallets and returns the chosen wallet ID, or 0 if there are no wallets.</summary>
-    Public Function PickWalletId() As Integer
-        Dim wallets As List(Of Wallet) = WalletService.GetAllWallets()
+    Public Function PickWalletId(wallets As IList(Of Wallet)) As Integer
+        If wallets Is Nothing Then Throw New ArgumentNullException(NameOf(wallets))
         If wallets.Count = 0 Then
             PrintError("There are no wallets yet. Create a wallet first.")
             Return 0
         End If
 
-        Console.WriteLine()
-        Console.WriteLine("Wallets:")
-        Dim ids As New List(Of Integer)()
+        Dim choices As New List(Of String)()
         For Each wallet As Wallet In wallets
-            ids.Add(wallet.WalletId)
-            Console.WriteLine("  " & wallet.WalletId.ToString().PadLeft(3) & ". " &
-                              Fit(wallet.Name, 22) & FormatMoney(wallet.BalanceCentavos).PadLeft(18))
+            choices.Add(wallet.Name & "  |  " & FormatMoney(wallet.BalanceCentavos))
         Next
-
-        Do
-            Dim id As Integer = ReadId("Wallet ID: ")
-            If ids.Contains(id) Then
-                Return id
-            End If
-            PrintError("Choose one of the wallet IDs listed above.")
-        Loop
+        PrintMenu("SELECT WALLET", choices.ToArray())
+        Dim selection As Integer = ReadChoice("Wallet choice: ", 1, wallets.Count)
+        Return wallets(selection - 1).WalletId
     End Function
 
     ''' <summary>Lists the categories of one type (Income or Expense) and returns the chosen ID, or 0 if none.</summary>
-    Public Function PickCategoryId(categoryType As String) As Integer
-        Dim ids As New List(Of Integer)()
-
-        Console.WriteLine()
-        Console.WriteLine(categoryType & " categories:")
-        For Each category As Category In CategoryRepository.GetByType(categoryType)
-            ids.Add(category.CategoryId)
-            Console.WriteLine("  " & category.CategoryId.ToString().PadLeft(3) & ". " & category.Name)
+    Public Function PickCategoryId(categoryType As String, categories As IList(Of Category)) As Integer
+        If categories Is Nothing Then Throw New ArgumentNullException(NameOf(categories))
+        Dim choices As New List(Of String)()
+        For Each category As Category In categories
+            choices.Add(category.Name)
         Next
 
-        If ids.Count = 0 Then
+        If categories.Count = 0 Then
             PrintError("There are no " & categoryType.ToLowerInvariant() & " categories.")
             Return 0
         End If
 
-        Do
-            Dim id As Integer = ReadId("Category ID: ")
-            If ids.Contains(id) Then
-                Return id
-            End If
-            PrintError("Choose one of the category IDs listed above.")
-        Loop
-    End Function
-
-    ''' <summary>Maps category ID to category name (income and expense categories).</summary>
-    Public Function GetCategoryNames() As Dictionary(Of Integer, String)
-        Dim names As New Dictionary(Of Integer, String)()
-        For Each category As Category In CategoryRepository.GetByType(Transaction.TypeIncome)
-            names(category.CategoryId) = category.Name
-        Next
-        For Each category As Category In CategoryRepository.GetByType(Transaction.TypeExpense)
-            names(category.CategoryId) = category.Name
-        Next
-        Return names
+        PrintMenu("SELECT " & categoryType.ToUpperInvariant() & " CATEGORY", choices.ToArray())
+        Dim selection As Integer = ReadChoice("Category choice: ", 1, categories.Count)
+        Return categories(selection - 1).CategoryId
     End Function
 
     Public Function LookupName(names As Dictionary(Of Integer, String), id As Integer, prefix As String) As String
@@ -399,35 +409,32 @@ Public Module ConsoleHelper
     ' Shared tables
     ' ------------------------------------------------------------------
 
-    Public Sub PrintTransactions(transactions As List(Of Transaction))
+    Public Sub PrintTransactions(transactions As List(Of Transaction),
+                                 categoryNames As Dictionary(Of Integer, String),
+                                 walletNames As Dictionary(Of Integer, String))
         If transactions Is Nothing OrElse transactions.Count = 0 Then
             PrintInfo("No transactions found.")
             Return
         End If
 
-        Dim categoryNames As Dictionary(Of Integer, String) = GetCategoryNames()
-        Dim walletNames As New Dictionary(Of Integer, String)()
-        For Each wallet As Wallet In WalletService.GetAllWallets()
-            walletNames(wallet.WalletId) = wallet.Name
-        Next
-
         Console.WriteLine()
-        Console.WriteLine(Fit("ID", 6) & Fit("Date", 12) & Fit("Type", 9) & Fit("Wallet", 16) &
+        Console.WriteLine(Fit("No.", 6) & Fit("ID", 6) & Fit("Date", 12) & Fit("Type", 9) & Fit("Wallet", 16) &
                           Fit("Category", 16) & "Amount".PadLeft(18) & "  Description")
-        Console.WriteLine(New String("-"c, 100))
+        Console.WriteLine(New String("-"c, 115))
 
-        For Each entry As Transaction In transactions
+        For index As Integer = 0 To transactions.Count - 1
+            Dim entry As Transaction = transactions(index)
             Dim sign As String = If(entry.Type = Transaction.TypeIncome, "+", "-")
-            Console.WriteLine(Fit(entry.TransactionId.ToString(), 6) &
+            Console.WriteLine(Fit((index + 1).ToString(), 6) & Fit(entry.TransactionId.ToString(), 6) &
                               Fit(entry.TransactionDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), 12) &
                               Fit(entry.Type, 9) &
                               Fit(LookupName(walletNames, entry.WalletId, "Wallet"), 16) &
                               Fit(LookupName(categoryNames, entry.CategoryId, "Category"), 16) &
                               (sign & FormatMoney(entry.AmountCentavos)).PadLeft(18) &
-                              "  " & entry.Description)
+                              "  " & Fit(entry.Description, 30))
         Next
 
-        Console.WriteLine(New String("-"c, 100))
+        Console.WriteLine(New String("-"c, 115))
         Console.WriteLine(transactions.Count.ToString() & " transaction(s).")
     End Sub
 

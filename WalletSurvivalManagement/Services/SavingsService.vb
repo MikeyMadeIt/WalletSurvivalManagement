@@ -36,11 +36,12 @@ Public NotInheritable Class SavingsService
         Return BuildProgress(goal)
     End Function
 
-    ''' <summary>Returns the progress of every goal.</summary>
-    Public Shared Function GetAllProgress() As List(Of SavingsProgress)
+    ''' <summary>Calculates display progress for goals already retrieved by the caller.</summary>
+    Public Shared Function GetProgressForGoals(goals As IEnumerable(Of SavingsGoal)) As List(Of SavingsProgress)
+        If goals Is Nothing Then Throw New ArgumentNullException(NameOf(goals))
         Dim result As New List(Of SavingsProgress)()
 
-        For Each goal As SavingsGoal In SavingsRepository.GetAll()
+        For Each goal As SavingsGoal In goals
             result.Add(BuildProgress(goal))
         Next
 
@@ -55,6 +56,10 @@ Public NotInheritable Class SavingsService
     Public Shared Function CreateGoal(name As String, targetCentavos As Long) As Integer
         If String.IsNullOrWhiteSpace(name) Then
             Throw New ArgumentException("The goal name cannot be empty.", NameOf(name))
+        End If
+
+        If name.Trim().Length > 100 Then
+            Throw New ArgumentException("The goal name cannot exceed 100 characters.", NameOf(name))
         End If
 
         If targetCentavos <= 0 Then
@@ -74,6 +79,10 @@ Public NotInheritable Class SavingsService
     Public Shared Function UpdateGoal(goalId As Integer, name As String, targetCentavos As Long) As Boolean
         If String.IsNullOrWhiteSpace(name) Then
             Throw New ArgumentException("The goal name cannot be empty.", NameOf(name))
+        End If
+
+        If name.Trim().Length > 100 Then
+            Throw New ArgumentException("The goal name cannot exceed 100 characters.", NameOf(name))
         End If
 
         If targetCentavos <= 0 Then
@@ -130,15 +139,9 @@ Public NotInheritable Class SavingsService
             .TransactionDate = DateTime.Today
         }
 
-        Dim transactionId As Integer = TransactionRepository.Add(expense)
-
-        Try
-            SavingsRepository.AddContribution(goalId, amountCentavos)
-        Catch
-            ' The goal was not updated, so undo the expense (this also restores the wallet balance).
-            TransactionRepository.Delete(transactionId)
-            Throw
-        End Try
+        If Not SavingsRepository.AddContribution(goalId, amountCentavos, expense) Then
+            Throw New InvalidOperationException("The savings goal no longer exists.")
+        End If
 
         Return GetProgress(goalId)
     End Function

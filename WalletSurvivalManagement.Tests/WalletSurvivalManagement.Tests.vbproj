@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>WalletSurvivalManagement.Tests</RootNamespace>
+    <TargetFramework>net10.0</TargetFramework>
+    <OptionStrict>On</OptionStrict>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../WalletSurvivalManagement/WalletSurvivalManagement.vbproj" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.0" />
+    <None Include="../WalletSurvivalManagement/Database/schema.sql" Link="Database/schema.sql">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+</Project>

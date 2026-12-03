@@ -2,7 +2,6 @@ Option Strict On
 
 Imports System
 Imports System.Collections.Generic
-Imports System.Globalization
 
 ''' <summary>Budget menu: view, status, set, update limit, delete.</summary>
 Public NotInheritable Class BudgetController
@@ -13,17 +12,18 @@ Public NotInheritable Class BudgetController
 
     Public Shared Sub Run()
         Do
-            ShowMenu()
-            Dim choice As Integer = ConsoleHelper.ReadChoice("Choose an option: ", 1, 6)
+            BudgetView.DisplayMenu()
+            Dim choice As Integer = ConsoleHelper.ReadChoice("Choose an option: ", 1, 7)
 
             Try
                 Select Case choice
                     Case 1 : ViewBudgets()
-                    Case 2 : ViewBudgetStatus()
-                    Case 3 : SetBudget()
-                    Case 4 : UpdateBudgetLimit()
-                    Case 5 : DeleteBudget()
-                    Case 6 : Return
+                    Case 2 : ViewBudgetsForMonth()
+                    Case 3 : ViewBudgetStatus()
+                    Case 4 : SetBudget()
+                    Case 5 : UpdateBudgetLimit()
+                    Case 6 : DeleteBudget()
+                    Case 7 : Return
                 End Select
             Catch ex As Exception
                 ConsoleHelper.ShowError(ex)
@@ -31,65 +31,46 @@ Public NotInheritable Class BudgetController
         Loop
     End Sub
 
-    Private Shared Sub ShowMenu()
-        ConsoleHelper.PrintHeader("BUDGETS")
-        Console.WriteLine("1. View budgets")
-        Console.WriteLine("2. View budget status (spent, remaining, percentage)")
-        Console.WriteLine("3. Set budget")
-        Console.WriteLine("4. Update budget limit")
-        Console.WriteLine("5. Delete budget")
-        Console.WriteLine("6. Back")
+    Private Shared Sub ViewBudgets()
+        BudgetView.DisplayBudgets(BudgetService.GetAllBudgets(), TransactionService.GetCategoryNames())
     End Sub
 
-    ' Returns False when there are no budgets (and says so).
-    Private Shared Function PrintBudgetList() As Boolean
-        Dim budgets As List(Of Budget) = BudgetService.GetAllBudgets()
-        If budgets.Count = 0 Then
-            ConsoleHelper.PrintInfo("No budgets yet.")
-            Return False
-        End If
-
-        Dim names As Dictionary(Of Integer, String) = ConsoleHelper.GetCategoryNames()
-
-        Console.WriteLine()
-        Console.WriteLine(ConsoleHelper.Fit("ID", 6) & ConsoleHelper.Fit("Category", 20) &
-                          ConsoleHelper.Fit("Month", 12) & "Limit".PadLeft(18))
-        Console.WriteLine(New String("-"c, 56))
-        For Each budget As Budget In budgets
-            Dim monthText As String = budget.BudgetMonth.ToString("00", CultureInfo.InvariantCulture) & "/" &
-                                      budget.BudgetYear.ToString(CultureInfo.InvariantCulture)
-            Console.WriteLine(ConsoleHelper.Fit(budget.BudgetId.ToString(), 6) &
-                              ConsoleHelper.Fit(ConsoleHelper.LookupName(names, budget.CategoryId, "Category"), 20) &
-                              ConsoleHelper.Fit(monthText, 12) &
-                              ConsoleHelper.FormatMoney(budget.LimitCentavos).PadLeft(18))
-        Next
-        Console.WriteLine(New String("-"c, 56))
-        Return True
-    End Function
-
-    Private Shared Sub ViewBudgets()
-        ConsoleHelper.PrintHeader("ALL BUDGETS")
-        PrintBudgetList()
+    Private Shared Sub ViewBudgetsForMonth()
+        Dim month As Integer = ConsoleHelper.ReadMonth()
+        Dim year As Integer = ConsoleHelper.ReadYear()
+        Dim budgets As List(Of Budget) = BudgetService.GetBudgetsForMonth(month, year)
+        BudgetView.DisplayBudgetsForMonth(budgets, month, year, TransactionService.GetCategoryNames())
     End Sub
 
     Private Shared Sub ViewBudgetStatus()
-        ConsoleHelper.PrintHeader("BUDGET STATUS")
         Dim month As Integer = ConsoleHelper.ReadMonth()
         Dim year As Integer = ConsoleHelper.ReadYear()
 
-        Dim statuses As List(Of BudgetStatus) = BudgetService.GetStatusesForMonth(month, year)
-        If statuses.Count = 0 Then
-            ConsoleHelper.PrintInfo("No budgets are set for " & month.ToString("00", CultureInfo.InvariantCulture) &
-                                    "/" & year.ToString(CultureInfo.InvariantCulture) & ".")
+        Dim budgets As List(Of Budget) = BudgetService.GetBudgetsForMonth(month, year)
+        If budgets.Count = 0 Then
+            BudgetView.DisplayBudgetsForMonth(budgets, month, year, TransactionService.GetCategoryNames())
             Return
         End If
 
-        ConsoleHelper.PrintBudgetStatuses(statuses, ConsoleHelper.GetCategoryNames())
+        BudgetView.DisplayBudgetsForMonth(budgets, month, year, TransactionService.GetCategoryNames())
+        Dim budgetId As Integer = ConsoleHelper.ReadId("Budget ID to inspect: ")
+        If Not budgets.Exists(Function(item) item.BudgetId = budgetId) Then
+            ConsoleHelper.PrintError("That budget is not part of the selected month.")
+            Return
+        End If
+
+        Dim status As BudgetStatus = BudgetService.GetBudgetStatus(budgetId)
+        If status Is Nothing Then
+            ConsoleHelper.PrintError("The selected budget no longer exists.")
+            Return
+        End If
+        BudgetView.DisplayBudgetStatus(status, TransactionService.GetCategoryNames())
     End Sub
 
     Private Shared Sub SetBudget()
         ConsoleHelper.PrintHeader("SET BUDGET")
-        Dim categoryId As Integer = ConsoleHelper.PickCategoryId(Transaction.TypeExpense)
+        Dim categoryId As Integer = ConsoleHelper.PickCategoryId(Transaction.TypeExpense,
+            TransactionService.GetCategoriesByType(Transaction.TypeExpense))
         If categoryId = 0 Then
             Return
         End If
@@ -104,7 +85,9 @@ Public NotInheritable Class BudgetController
 
     Private Shared Sub UpdateBudgetLimit()
         ConsoleHelper.PrintHeader("UPDATE BUDGET LIMIT")
-        If Not PrintBudgetList() Then
+        Dim budgets As List(Of Budget) = BudgetService.GetAllBudgets()
+        BudgetView.DisplayBudgets(budgets, TransactionService.GetCategoryNames())
+        If budgets.Count = 0 Then
             Return
         End If
 
@@ -120,7 +103,9 @@ Public NotInheritable Class BudgetController
 
     Private Shared Sub DeleteBudget()
         ConsoleHelper.PrintHeader("DELETE BUDGET")
-        If Not PrintBudgetList() Then
+        Dim budgets As List(Of Budget) = BudgetService.GetAllBudgets()
+        BudgetView.DisplayBudgets(budgets, TransactionService.GetCategoryNames())
+        If budgets.Count = 0 Then
             Return
         End If
 

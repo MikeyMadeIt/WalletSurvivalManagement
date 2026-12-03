@@ -12,7 +12,7 @@ Public NotInheritable Class TransactionController
 
     Public Shared Sub Run()
         Do
-            ShowMenu()
+            TransactionHistoryView.DisplayMenu()
             Dim choice As Integer = ConsoleHelper.ReadChoice("Choose an option: ", 1, 9)
 
             Try
@@ -33,39 +33,35 @@ Public NotInheritable Class TransactionController
         Loop
     End Sub
 
-    Private Shared Sub ShowMenu()
-        ConsoleHelper.PrintHeader("TRANSACTIONS")
-        Console.WriteLine("1. Record income")
-        Console.WriteLine("2. Record expense")
-        Console.WriteLine("3. View transactions")
-        Console.WriteLine("4. Search by transaction ID")
-        Console.WriteLine("5. Sort by amount")
-        Console.WriteLine("6. Group expenses by category")
-        Console.WriteLine("7. Update transaction")
-        Console.WriteLine("8. Delete transaction")
-        Console.WriteLine("9. Back")
-    End Sub
-
     ' ------------------------------------------------------------------
     ' Record
     ' ------------------------------------------------------------------
 
     Private Shared Sub RecordTransaction(transactionType As String)
-        ConsoleHelper.PrintHeader("RECORD " & transactionType.ToUpperInvariant())
+        If transactionType = Transaction.TypeIncome Then
+            IncomeView.DisplayEntryTitle()
+        Else
+            ExpenseView.DisplayEntryTitle()
+        End If
 
-        Dim walletId As Integer = ConsoleHelper.PickWalletId()
+        Dim walletId As Integer = ConsoleHelper.PickWalletId(WalletService.GetAllWallets())
         If walletId = 0 Then
             Return
         End If
 
-        Dim categoryId As Integer = ConsoleHelper.PickCategoryId(transactionType)
+        Dim categoryId As Integer = ConsoleHelper.PickCategoryId(transactionType, TransactionService.GetCategoriesByType(transactionType))
         If categoryId = 0 Then
             Return
         End If
 
-        Dim amount As Long = ConsoleHelper.ReadPesos("Amount in pesos: ", False)
-        Dim description As String = ConsoleHelper.ReadOptionalText("Description (optional): ")
-        Dim transactionDate As DateTime = ConsoleHelper.ReadDateOrToday("Date")
+        Dim amount As Long
+        Dim description As String = String.Empty
+        Dim transactionDate As DateTime
+        If transactionType = Transaction.TypeIncome Then
+            IncomeView.ReadTransactionFields(amount, description, transactionDate)
+        Else
+            ExpenseView.ReadTransactionFields(amount, description, transactionDate)
+        End If
 
         Dim newId As Integer
         If transactionType = Transaction.TypeIncome Then
@@ -74,7 +70,11 @@ Public NotInheritable Class TransactionController
             newId = TransactionService.RecordExpense(walletId, categoryId, amount, description, transactionDate)
         End If
 
-        ConsoleHelper.PrintInfo(transactionType & " recorded (transaction ID " & newId.ToString() & ").")
+        If transactionType = Transaction.TypeIncome Then
+            IncomeView.DisplayRecorded(newId)
+        Else
+            ExpenseView.DisplayRecorded(newId)
+        End If
     End Sub
 
     ' ------------------------------------------------------------------
@@ -82,42 +82,36 @@ Public NotInheritable Class TransactionController
     ' ------------------------------------------------------------------
 
     Private Shared Sub ViewTransactionsMenu()
-        ConsoleHelper.PrintHeader("VIEW TRANSACTIONS")
-        Console.WriteLine("1. All transactions")
-        Console.WriteLine("2. By wallet")
-        Console.WriteLine("3. By type (income or expense)")
-        Console.WriteLine("4. By category")
-        Console.WriteLine("5. By date range")
-        Console.WriteLine("6. Back")
+        TransactionHistoryView.DisplayBrowseMenu()
 
         Dim choice As Integer = ConsoleHelper.ReadChoice("Choose an option: ", 1, 6)
 
         Select Case choice
             Case 1
-                ConsoleHelper.PrintTransactions(TransactionService.GetAllTransactions())
+                DisplayTransactions(TransactionService.GetAllTransactions())
 
             Case 2
-                Dim walletId As Integer = ConsoleHelper.PickWalletId()
+                Dim walletId As Integer = ConsoleHelper.PickWalletId(WalletService.GetAllWallets())
                 If walletId <> 0 Then
-                    ConsoleHelper.PrintTransactions(TransactionService.GetTransactionsByWallet(walletId))
+                    DisplayTransactions(TransactionService.GetTransactionsByWallet(walletId))
                 End If
 
             Case 3
                 Dim transactionType As String = ConsoleHelper.ReadTransactionType()
-                ConsoleHelper.PrintTransactions(TransactionService.GetTransactionsByType(transactionType))
+                DisplayTransactions(TransactionService.GetTransactionsByType(transactionType))
 
             Case 4
                 Dim transactionType As String = ConsoleHelper.ReadTransactionType()
-                Dim categoryId As Integer = ConsoleHelper.PickCategoryId(transactionType)
+                Dim categoryId As Integer = ConsoleHelper.PickCategoryId(transactionType, TransactionService.GetCategoriesByType(transactionType))
                 If categoryId <> 0 Then
-                    ConsoleHelper.PrintTransactions(TransactionService.GetTransactionsByCategory(categoryId))
+                    DisplayTransactions(TransactionService.GetTransactionsByCategory(categoryId))
                 End If
 
             Case 5
                 Dim startDate As DateTime
                 Dim endDate As DateTime
                 ConsoleHelper.ReadDateRange(startDate, endDate)
-                ConsoleHelper.PrintTransactions(TransactionService.GetTransactionsByDateRange(startDate, endDate))
+                DisplayTransactions(TransactionService.GetTransactionsByDateRange(startDate, endDate))
 
             Case 6
                 Return
@@ -140,41 +134,23 @@ Public NotInheritable Class TransactionController
 
         Dim result As New List(Of Transaction)()
         result.Add(found)
-        ConsoleHelper.PrintTransactions(result)
+        DisplayTransactions(result)
     End Sub
 
     Private Shared Sub SortByAmount()
-        Console.WriteLine("1. Lowest amount first")
-        Console.WriteLine("2. Highest amount first")
+        TransactionHistoryView.DisplaySortMenu()
         Dim choice As Integer = ConsoleHelper.ReadChoice("Sort order: ", 1, 2)
 
         Dim sorted As List(Of Transaction) = TransactionService.SortByAmount(
             TransactionService.GetAllTransactions(), choice = 1)
-        ConsoleHelper.PrintTransactions(sorted)
+        DisplayTransactions(sorted)
     End Sub
 
     Private Shared Sub GroupExpensesByCategory()
         Dim totals As Dictionary(Of Integer, Long) = TransactionService.GroupExpensesByCategory(
             TransactionService.GetAllTransactions())
 
-        ConsoleHelper.PrintHeader("EXPENSES BY CATEGORY")
-        If totals.Count = 0 Then
-            ConsoleHelper.PrintInfo("No expenses recorded yet.")
-            Return
-        End If
-
-        Dim names As Dictionary(Of Integer, String) = ConsoleHelper.GetCategoryNames()
-        Dim grandTotal As Long = 0L
-
-        Console.WriteLine(ConsoleHelper.Fit("Category", 24) & "Total".PadLeft(20))
-        Console.WriteLine(New String("-"c, 44))
-        For Each pair As KeyValuePair(Of Integer, Long) In totals
-            Console.WriteLine(ConsoleHelper.Fit(ConsoleHelper.LookupName(names, pair.Key, "Category"), 24) &
-                              ConsoleHelper.FormatMoney(pair.Value).PadLeft(20))
-            grandTotal += pair.Value
-        Next
-        Console.WriteLine(New String("-"c, 44))
-        Console.WriteLine(ConsoleHelper.Fit("TOTAL", 24) & ConsoleHelper.FormatMoney(grandTotal).PadLeft(20))
+        TransactionHistoryView.DisplayExpenseGroups(totals, TransactionService.GetCategoryNames())
     End Sub
 
     ' ------------------------------------------------------------------
@@ -192,11 +168,11 @@ Public NotInheritable Class TransactionController
 
         Dim current As New List(Of Transaction)()
         current.Add(entry)
-        ConsoleHelper.PrintTransactions(current)
-        Console.WriteLine("Press Enter at a prompt to keep the current value. The type (" & entry.Type & ") cannot be changed.")
+        DisplayTransactions(current)
+        TransactionHistoryView.DisplayUpdateInstructions(entry.Type)
 
         If ConsoleHelper.Confirm("Change the wallet?") Then
-            Dim walletId As Integer = ConsoleHelper.PickWalletId()
+            Dim walletId As Integer = ConsoleHelper.PickWalletId(WalletService.GetAllWallets())
             If walletId = 0 Then
                 Return
             End If
@@ -204,7 +180,7 @@ Public NotInheritable Class TransactionController
         End If
 
         If ConsoleHelper.Confirm("Change the category?") Then
-            Dim categoryId As Integer = ConsoleHelper.PickCategoryId(entry.Type)
+            Dim categoryId As Integer = ConsoleHelper.PickCategoryId(entry.Type, TransactionService.GetCategoriesByType(entry.Type))
             If categoryId = 0 Then
                 Return
             End If
@@ -247,7 +223,7 @@ Public NotInheritable Class TransactionController
 
         Dim current As New List(Of Transaction)()
         current.Add(entry)
-        ConsoleHelper.PrintTransactions(current)
+        DisplayTransactions(current)
 
         If Not ConsoleHelper.Confirm("Delete this transaction? The wallet balance will be adjusted") Then
             ConsoleHelper.PrintInfo("Cancelled.")
@@ -259,6 +235,11 @@ Public NotInheritable Class TransactionController
         Else
             ConsoleHelper.PrintError("That transaction was not found.")
         End If
+    End Sub
+
+    Private Shared Sub DisplayTransactions(transactions As List(Of Transaction))
+        TransactionHistoryView.DisplayTransactions(transactions,
+            TransactionService.GetCategoryNames(), WalletService.GetWalletNames())
     End Sub
 
 End Class
