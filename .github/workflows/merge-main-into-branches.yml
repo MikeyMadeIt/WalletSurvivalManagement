@@ -1,0 +1,75 @@
+name: Merge main into all branches
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: merge-main-into-all-branches
+  cancel-in-progress: false
+
+jobs:
+  merge-main:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configure Git identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Merge main into every other remote branch
+        shell: bash
+        run: |
+          set -uo pipefail
+
+          git fetch origin --prune
+          main_sha="$(git rev-parse origin/main)"
+          failures=0
+
+          while IFS= read -r ref; do
+            [[ "$ref" == "refs/remotes/origin/HEAD" ]] && continue
+            branch="${ref#refs/remotes/origin/}"
+            [[ "$branch" == "main" ]] && continue
+
+            echo "Syncing main into $branch"
+
+            if git merge-base --is-ancestor "$main_sha" "$ref"; then
+              echo "$branch already contains main"
+              continue
+            fi
+
+            if ! git checkout --force -B "$branch" "$ref"; then
+              echo "Could not check out $branch; skipping" >&2
+              failures=$((failures + 1))
+              continue
+            fi
+
+            if git merge --no-edit "$main_sha"; then
+              if git push origin "HEAD:refs/heads/$branch"; then
+                echo "Updated $branch"
+              else
+                echo "Could not push $branch (check branch protection or concurrent updates)" >&2
+                failures=$((failures + 1))
+              fi
+            else
+              git merge --abort || true
+              echo "Merge conflict on $branch; skipped" >&2
+              failures=$((failures + 1))
+            fi
+          done < <(git for-each-ref --format='%(refname)' refs/remotes/origin/)
+
+          if (( failures > 0 )); then
+            echo "$failures branch(es) could not be synced" >&2
+            exit 1
+          fi
