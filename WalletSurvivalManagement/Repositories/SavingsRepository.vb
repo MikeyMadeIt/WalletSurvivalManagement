@@ -97,28 +97,44 @@ Public NotInheritable Class SavingsRepository
     End Function
 
     ''' <summary>
-    ''' Adds money to a goal's saved amount (SavedCentavos = SavedCentavos + amount).
-    ''' Returns False if the goal does not exist. Nothing stops the total from passing the target.
+    ''' Adds a contribution, its expense record, and the wallet debit as one atomic operation.
+    ''' No part is saved if the goal or wallet update fails.
     ''' </summary>
-    Public Shared Function AddContribution(goalId As Integer, amountCentavos As Long) As Boolean
+    Public Shared Function AddContribution(goalId As Integer, amountCentavos As Long,
+                                           expense As Transaction) As Boolean
         If amountCentavos <= 0 Then
             Throw New ArgumentException("The contribution must be greater than zero.", NameOf(amountCentavos))
         End If
+        If expense Is Nothing Then
+            Throw New ArgumentNullException(NameOf(expense))
+        End If
+        If expense.Type <> Transaction.TypeExpense OrElse expense.AmountCentavos <> amountCentavos Then
+            Throw New ArgumentException("The savings expense must match the contribution amount.", NameOf(expense))
+        End If
 
-        Dim updated As Boolean = False
+        Try
+            Using connection As SqliteConnection = DatabaseConnection.GetConnection()
+                Using dbTransaction As SqliteTransaction = connection.BeginTransaction()
+                    Using command As SqliteCommand = connection.CreateCommand()
+                        command.Transaction = dbTransaction
+                        command.CommandText =
+                            "UPDATE SavingsGoals SET SavedCentavos = SavedCentavos + @amount WHERE GoalId = @goalId"
+                        command.Parameters.AddWithValue("@amount", amountCentavos)
+                        command.Parameters.AddWithValue("@goalId", goalId)
+                        If command.ExecuteNonQuery() = 0 Then
+                            Return False
+                        End If
+                    End Using
 
-        Using connection As SqliteConnection = DatabaseConnection.GetConnection()
-            Using command As SqliteCommand = connection.CreateCommand()
-                command.CommandText =
-                    "UPDATE SavingsGoals SET SavedCentavos = SavedCentavos + @amount WHERE GoalId = @goalId"
-                command.Parameters.AddWithValue("@amount", amountCentavos)
-                command.Parameters.AddWithValue("@goalId", goalId)
-
-                updated = command.ExecuteNonQuery() > 0
+                    TransactionRepository.AddWithinTransaction(connection, dbTransaction, expense)
+                    dbTransaction.Commit()
+                End Using
             End Using
-        End Using
+        Catch ex As SqliteException When ex.Message.Contains("FOREIGN KEY constraint failed")
+            Throw New InvalidOperationException("The wallet or Savings category for this contribution does not exist.", ex)
+        End Try
 
-        Return updated
+        Return True
     End Function
 
     ''' <summary>Deletes a goal. Returns False if it does not exist.</summary>

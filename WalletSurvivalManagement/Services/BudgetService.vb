@@ -30,6 +30,7 @@ Public NotInheritable Class BudgetService
 
     ''' <summary>Returns the budgets of one month (month 1 - 12).</summary>
     Public Shared Function GetBudgetsForMonth(month As Integer, year As Integer) As List(Of Budget)
+        ValidatePeriod(month, year)
         Return BudgetRepository.GetByMonth(month, year)
     End Function
 
@@ -48,6 +49,7 @@ Public NotInheritable Class BudgetService
 
     ''' <summary>Returns the status of every budget of one month (transactions are loaded once).</summary>
     Public Shared Function GetStatusesForMonth(month As Integer, year As Integer) As List(Of BudgetStatus)
+        ValidatePeriod(month, year)
         Dim budgets As List(Of Budget) = BudgetRepository.GetByMonth(month, year)
         Dim transactions As List(Of Transaction) = LoadMonthTransactions(month, year)
         Dim result As New List(Of BudgetStatus)()
@@ -78,8 +80,8 @@ Public NotInheritable Class BudgetService
             Throw New ArgumentException("The month must be between 1 and 12.", NameOf(month))
         End If
 
-        If year < 1 Then
-            Throw New ArgumentException("The year must be a positive number.", NameOf(year))
+        If year < 1 OrElse year > 9999 Then
+            Throw New ArgumentException("The year must be between 1 and 9999.", NameOf(year))
         End If
 
         Dim category As Category = CategoryRepository.GetById(categoryId)
@@ -134,6 +136,15 @@ Public NotInheritable Class BudgetService
         Dim lastDay As DateTime = firstDay.AddMonths(1).AddDays(-1)
         Return TransactionRepository.GetByDateRange(firstDay, lastDay)
     End Function
+
+    Private Shared Sub ValidatePeriod(month As Integer, year As Integer)
+        If month < 1 OrElse month > 12 Then
+            Throw New ArgumentException("The month must be between 1 and 12.", NameOf(month))
+        End If
+        If year < 1 OrElse year > 9999 Then
+            Throw New ArgumentException("The year must be between 1 and 9999.", NameOf(year))
+        End If
+    End Sub
 
     Private Shared Function BuildStatus(budget As Budget,
                                         transactions As IEnumerable(Of Transaction)) As BudgetStatus

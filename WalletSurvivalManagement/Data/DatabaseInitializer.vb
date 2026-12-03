@@ -16,7 +16,7 @@ Public NotInheritable Class DatabaseInitializer
     ''' <summary>Where schema.sql is read from (copied next to the app by the .vbproj).</summary>
     Public Shared ReadOnly Property SchemaPath As String
         Get
-            Return Path.Combine(DatabaseConnection.DatabaseFolder, "schema.sql")
+            Return Path.Combine(AppContext.BaseDirectory, "Database", "schema.sql")
         End Get
     End Property
 

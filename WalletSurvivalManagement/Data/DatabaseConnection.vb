@@ -18,10 +18,17 @@ Public NotInheritable Class DatabaseConnection
         ' Only shared members: nothing to create.
     End Sub
 
-    ''' <summary>Folder that holds the database file (and schema.sql) next to the compiled app.</summary>
+    ''' <summary>Stable per-user folder for the database so builds and project moves keep the same data.</summary>
     Public Shared ReadOnly Property DatabaseFolder As String
         Get
-            Return Path.Combine(AppContext.BaseDirectory, "Database")
+            Dim overrideFolder As String = Environment.GetEnvironmentVariable("WALLET_SURVIVAL_DB_DIR")
+            If Not String.IsNullOrWhiteSpace(overrideFolder) Then Return Path.GetFullPath(overrideFolder)
+
+            Dim userDataFolder As String = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
+            If String.IsNullOrWhiteSpace(userDataFolder) Then
+                userDataFolder = AppContext.BaseDirectory
+            End If
+            Return Path.Combine(userDataFolder, "WalletSurvivalManagement", "Database")
         End Get
     End Property
 
@@ -42,6 +49,7 @@ Public NotInheritable Class DatabaseConnection
 
         Try
             Directory.CreateDirectory(DatabaseFolder)
+            MigrateLegacyDatabaseIfPresent()
 
             Dim builder As New SqliteConnectionStringBuilder()
             builder.DataSource = DatabasePath
@@ -62,9 +70,32 @@ Public NotInheritable Class DatabaseConnection
             End If
 
             Throw New InvalidOperationException(
-                $"Could not open the database at '{DatabasePath}'. {ex.Message}", ex)
+                $"Could not open the database at '{DatabasePath}'. {ex.GetBaseException().Message}", ex)
         End Try
     End Function
+
+    ''' <summary>
+    ''' Copies the older output-folder database once, without overwriting any newer user database.
+    ''' Sidecar files are copied too in case SQLite was using write-ahead logging.
+    ''' </summary>
+    Private Shared Sub MigrateLegacyDatabaseIfPresent()
+        If Not String.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("WALLET_SURVIVAL_DB_DIR")) Then Return
+        If File.Exists(DatabasePath) Then Return
+
+        Dim legacyPath As String = Path.Combine(AppContext.BaseDirectory, "Database", DatabaseFileName)
+        If String.Equals(Path.GetFullPath(legacyPath), Path.GetFullPath(DatabasePath), StringComparison.OrdinalIgnoreCase) _
+           OrElse Not File.Exists(legacyPath) Then
+            Return
+        End If
+
+        File.Copy(legacyPath, DatabasePath, False)
+        For Each suffix As String In {"-wal", "-shm"}
+            Dim legacySidecar As String = legacyPath & suffix
+            If File.Exists(legacySidecar) Then
+                File.Copy(legacySidecar, DatabasePath & suffix, False)
+            End If
+        Next
+    End Sub
 
     ''' <summary>Converts a date to the text saved in the database ("yyyy-MM-dd").</summary>
     Public Shared Function ToDbDate(value As DateTime) As String

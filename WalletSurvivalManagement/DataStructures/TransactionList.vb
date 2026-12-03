@@ -1,12 +1,15 @@
 Option Strict On
 
 Imports System
+Imports System.Collections
 Imports System.Collections.Generic
 Imports WalletSurvivalManagement
 
 Namespace DataStructures
     '''Keeps transactions in a list.
     Public Class TransactionList
+        Implements IEnumerable(Of Transaction)
+
         Private ReadOnly _transactions As New List(Of Transaction)()
 
         Public Sub AddTransaction(transaction As Transaction)
@@ -22,16 +25,12 @@ Namespace DataStructures
             Return New List(Of Transaction)(_transactions)
         End Function
 
-        '''Removes a transaction by ID.
-        Public Function RemoveTransaction(transactionId As Integer) As Boolean
-            For index As Integer = 0 To _transactions.Count - 1
-                If _transactions(index).TransactionId = transactionId Then
-                    _transactions.RemoveAt(index)
-                    Return True
-                End If
-            Next
+        Public Function GetEnumerator() As IEnumerator(Of Transaction) Implements IEnumerable(Of Transaction).GetEnumerator
+            Return _transactions.GetEnumerator()
+        End Function
 
-            Return False
+        Private Function GetNonGenericEnumerator() As IEnumerator Implements IEnumerable.GetEnumerator
+            Return GetEnumerator()
         End Function
     End Class
 End Namespace
