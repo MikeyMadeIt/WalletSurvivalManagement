@@ -28,7 +28,7 @@ Public NotInheritable Class CategoryController
     Private Shared Sub AddCategory()
         Dim input As Category = CategoryView.ReadNewCategory()
         Dim newId As Integer = CategoryService.AddCategory(input.Name, input.Type)
-        ConsoleHelper.PrintInfo("Category added (ID " & newId.ToString() & ").")
+        ConsoleHelper.PrintSuccess("Category added (ID " & newId.ToString() & ").")
     End Sub
 
     Private Shared Sub DeleteCategory()
@@ -48,7 +48,7 @@ Public NotInheritable Class CategoryController
         End If
 
         If CategoryService.DeleteCategory(categoryId) Then
-            ConsoleHelper.PrintInfo("Category deleted.")
+            ConsoleHelper.PrintSuccess("Category deleted.")
         Else
             ConsoleHelper.PrintError("The category no longer exists.")
         End If

@@ -80,7 +80,7 @@ Public NotInheritable Class BudgetController
         Dim year As Integer = ConsoleHelper.ReadYear()
 
         Dim newId As Integer = BudgetService.SetBudget(categoryId, limit, month, year)
-        ConsoleHelper.PrintInfo("Budget set (ID " & newId.ToString() & ").")
+        ConsoleHelper.PrintSuccess("Budget set (ID " & newId.ToString() & ").")
     End Sub
 
     Private Shared Sub UpdateBudgetLimit()
@@ -95,7 +95,7 @@ Public NotInheritable Class BudgetController
         Dim limit As Long = ConsoleHelper.ReadPesos("New spending limit in pesos: ", False)
 
         If BudgetService.UpdateBudgetLimit(budgetId, limit) Then
-            ConsoleHelper.PrintInfo("Budget limit updated.")
+            ConsoleHelper.PrintSuccess("Budget limit updated.")
         Else
             ConsoleHelper.PrintError("No budget with ID " & budgetId.ToString() & " was found.")
         End If
@@ -116,7 +116,7 @@ Public NotInheritable Class BudgetController
         End If
 
         If BudgetService.DeleteBudget(budgetId) Then
-            ConsoleHelper.PrintInfo("Budget deleted.")
+            ConsoleHelper.PrintSuccess("Budget deleted.")
         Else
             ConsoleHelper.PrintError("No budget with ID " & budgetId.ToString() & " was found.")
         End If

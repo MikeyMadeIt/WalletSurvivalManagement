@@ -3,6 +3,8 @@ Option Strict On
 Imports System
 Imports System.Collections.Generic
 Imports System.Globalization
+Imports System.IO
+Imports System.Linq
 
 ''' <summary>
 ''' Shared console input and presentation helpers used by the Views.
@@ -12,6 +14,7 @@ Imports System.Globalization
 Public Module ConsoleHelper
 
     Private Const MaxPesos As Decimal = 1000000000D
+    Private Const PreferredContentWidth As Integer = 72
     Public Const MaxNameLength As Integer = 100
     Public Const MaxDescriptionLength As Integer = 500
 
@@ -19,29 +22,39 @@ Public Module ConsoleHelper
     ' Output
     ' ------------------------------------------------------------------
 
+    Public Function ContentWidth() As Integer
+        Try
+            Return Math.Max(12, Math.Min(PreferredContentWidth, Console.WindowWidth - 1))
+        Catch ex As IOException
+            Return PreferredContentWidth
+        Catch ex As PlatformNotSupportedException
+            Return PreferredContentWidth
+        End Try
+    End Function
+
     Public Sub PrintHeader(title As String)
+        Dim width As Integer = ContentWidth()
+        Dim cleanTitle As String = If(title, String.Empty).Trim().ToUpperInvariant()
         Console.WriteLine()
-        Console.WriteLine("┌─ " & title & " " & New String("─"c, Math.Max(0, 50 - title.Length)) & "┐")
+        WriteColoredLine(New String("="c, width), ConsoleColor.DarkCyan)
+        WriteColoredLine(CenterText(cleanTitle, width), ConsoleColor.Cyan)
+        WriteColoredLine(New String("="c, width), ConsoleColor.DarkCyan)
+        Console.WriteLine()
     End Sub
 
-    ''' <summary>Displays a consistently numbered, framed menu.</summary>
+    ''' <summary>Displays a simply numbered menu with aligned labels.</summary>
     Public Sub PrintMenu(title As String, ParamArray choices As String())
         If choices Is Nothing Then Throw New ArgumentNullException(NameOf(choices))
-
-        Dim innerWidth As Integer = Math.Max(42, title.Length + 2)
-        For Each choice As String In choices
-            innerWidth = Math.Max(innerWidth, choice.Length + 9)
-        Next
-
-        Console.WriteLine()
-        Console.WriteLine("╭" & New String("─"c, innerWidth) & "╮")
-        Console.WriteLine("│" & CenterText(title, innerWidth) & "│")
-        Console.WriteLine("├" & New String("─"c, innerWidth) & "┤")
+        PrintHeader(title)
+        Dim numberWidth As Integer = Math.Max(1, choices.Length.ToString(CultureInfo.InvariantCulture).Length)
+        Dim labelWidth As Integer = Math.Max(1, ContentWidth() - numberWidth - 7)
         For index As Integer = 0 To choices.Length - 1
-            Dim label As String = (index + 1).ToString(CultureInfo.InvariantCulture).PadLeft(2) & "  " & choices(index)
-            Console.WriteLine("│ " & label.PadRight(innerWidth - 2) & " │")
+            Dim optionNumber As String = (index + 1).ToString(CultureInfo.InvariantCulture).PadLeft(numberWidth)
+            Console.Write("  ")
+            WriteColored("[" & optionNumber & "] ", ConsoleColor.DarkCyan)
+            Console.WriteLine(Fit(choices(index), labelWidth))
         Next
-        Console.WriteLine("╰" & New String("─"c, innerWidth) & "╯")
+        Console.WriteLine()
     End Sub
 
     Private Function CenterText(value As String, width As Integer) As String
@@ -52,11 +65,56 @@ Public Module ConsoleHelper
     End Function
 
     Public Sub PrintInfo(message As String)
-        Console.WriteLine(message)
+        PrintLabeledMessage("INFO", message, ConsoleColor.Cyan)
+    End Sub
+
+    Public Sub PrintSuccess(message As String)
+        PrintLabeledMessage("SUCCESS", message, ConsoleColor.Green)
+    End Sub
+
+    Public Sub PrintWarning(message As String)
+        PrintLabeledMessage("WARNING", message, ConsoleColor.Yellow)
     End Sub
 
     Public Sub PrintError(message As String)
-        Console.WriteLine("[!] " & message)
+        PrintLabeledMessage("ERROR", message, ConsoleColor.Red)
+    End Sub
+
+    Private Sub PrintLabeledMessage(label As String, message As String, color As ConsoleColor)
+        WriteColored("[" & label & "] ", color)
+        Console.WriteLine(If(message, String.Empty))
+    End Sub
+
+    Private Sub WriteColoredLine(value As String, color As ConsoleColor)
+        WriteColored(value, color)
+        Console.WriteLine()
+    End Sub
+
+    Private Sub WriteColored(value As String, color As ConsoleColor)
+        Dim originalColor As ConsoleColor
+        Dim colorChanged As Boolean = False
+        Try
+            If Console.IsOutputRedirected Then
+                Console.Write(value)
+                Return
+            End If
+            originalColor = Console.ForegroundColor
+            Console.ForegroundColor = color
+            colorChanged = True
+        Catch ex As IOException
+        Catch ex As PlatformNotSupportedException
+        Catch ex As InvalidOperationException
+        End Try
+
+        Console.Write(value)
+        If colorChanged Then
+            Try
+                Console.ForegroundColor = originalColor
+            Catch ex As IOException
+            Catch ex As PlatformNotSupportedException
+            Catch ex As InvalidOperationException
+            End Try
+        End If
     End Sub
 
     ''' <summary>Shows an exception message without the technical "(Parameter '...')" tail.</summary>
@@ -86,11 +144,97 @@ Public Module ConsoleHelper
 
     ''' <summary>Cuts or pads text to exactly this width (for table columns).</summary>
     Public Function Fit(text As String, width As Integer) As String
+        If width <= 0 Then Return String.Empty
         Dim value As String = If(text, String.Empty)
         If value.Length > width Then
             Return value.Substring(0, width - 1) & "~"
         End If
         Return value.PadRight(width)
+    End Function
+
+    ''' <summary>Displays consistently aligned text columns, shrinking them to fit the current terminal.</summary>
+    Public Sub PrintTable(headers As String(), rows As List(Of String()), desiredWidths As Integer(),
+                          Optional rightAlignedColumns As Integer() = Nothing)
+        If headers Is Nothing Then Throw New ArgumentNullException(NameOf(headers))
+        If desiredWidths Is Nothing OrElse desiredWidths.Length <> headers.Length Then
+            Throw New ArgumentException("Each table heading needs a column width.", NameOf(desiredWidths))
+        End If
+
+        Dim widths As Integer() = CType(desiredWidths.Clone(), Integer())
+        Dim maxColumnWidth As Integer = Math.Max(headers.Length * 3,
+                                                 ContentWidth() - (headers.Length - 1) * 3)
+        While widths.Sum() > maxColumnWidth
+            Dim widestColumn As Integer = -1
+            For index As Integer = 0 To widths.Length - 1
+                Dim minimumWidth As Integer = If(index = 0 AndAlso headers(index).Trim().Equals("ID", StringComparison.OrdinalIgnoreCase), 3, 6)
+                If widths(index) > minimumWidth AndAlso (widestColumn < 0 OrElse widths(index) > widths(widestColumn)) Then
+                    widestColumn = index
+                End If
+            Next
+            If widestColumn < 0 Then Exit While
+            widths(widestColumn) -= 1
+        End While
+
+        Dim spareWidth As Integer = maxColumnWidth - widths.Sum()
+        If spareWidth > 0 Then
+            Dim flexibleColumn As Integer = -1
+            For index As Integer = 0 To headers.Length - 1
+                Dim heading As String = If(headers(index), String.Empty).Trim().ToUpperInvariant()
+                Dim isNumberColumn As Boolean = heading = "NO" OrElse heading = "NO." OrElse heading = "ID" OrElse
+                                                heading = "DATE" OrElse heading = "PERIOD" OrElse heading = "MONTH"
+                Dim isRightAligned As Boolean = rightAlignedColumns IsNot Nothing AndAlso
+                                                Array.IndexOf(rightAlignedColumns, index) >= 0
+                If Not isNumberColumn AndAlso Not isRightAligned Then
+                    flexibleColumn = index
+                    If heading <> "TYPE" AndAlso heading <> "STATUS" Then Exit For
+                End If
+            Next
+            If flexibleColumn < 0 Then
+                For index As Integer = headers.Length - 1 To 0 Step -1
+                    If rightAlignedColumns Is Nothing OrElse Array.IndexOf(rightAlignedColumns, index) < 0 Then
+                        flexibleColumn = index
+                        Exit For
+                    End If
+                Next
+            End If
+            If flexibleColumn >= 0 Then widths(flexibleColumn) += spareWidth
+        End If
+
+        Dim divider As String = String.Join("-+-", widths.Select(Function(columnWidth) New String("-"c, columnWidth)))
+        PrintTableLine(headers, widths, rightAlignedColumns, True)
+        WriteColoredLine(divider, ConsoleColor.DarkCyan)
+        If rows IsNot Nothing Then
+            For Each row As String() In rows
+                PrintTableLine(row, widths, rightAlignedColumns, False)
+            Next
+        End If
+        WriteColoredLine(divider, ConsoleColor.DarkCyan)
+        Console.WriteLine()
+    End Sub
+
+    Private Sub PrintTableLine(values As String(), widths As Integer(), rightAlignedColumns As Integer(), isHeader As Boolean)
+        For index As Integer = 0 To widths.Length - 1
+            If index > 0 Then WriteColored(" | ", ConsoleColor.DarkCyan)
+            Dim value As String = If(values IsNot Nothing AndAlso index < values.Length, values(index), String.Empty)
+            Dim cellText As String
+            If rightAlignedColumns IsNot Nothing AndAlso Array.IndexOf(rightAlignedColumns, index) >= 0 Then
+                cellText = FitRight(value, widths(index))
+            Else
+                cellText = Fit(value, widths(index))
+            End If
+            If isHeader Then
+                WriteColored(cellText, ConsoleColor.Cyan)
+            Else
+                Console.Write(cellText)
+            End If
+        Next
+        Console.WriteLine()
+    End Sub
+
+    Private Function FitRight(text As String, width As Integer) As String
+        Dim value As String = If(text, String.Empty)
+        If value.Length > width Then value = value.Substring(0, Math.Max(0, width - 1)) & "~"
+        Return value.PadLeft(width)
     End Function
 
     ' ------------------------------------------------------------------
@@ -109,7 +253,7 @@ Public Module ConsoleHelper
     ''' <summary>Reads a menu choice between minValue and maxValue (inclusive).</summary>
     Public Function ReadChoice(prompt As String, minValue As Integer, maxValue As Integer) As Integer
         Do
-            Console.Write(prompt)
+            WritePrompt(prompt)
             Dim value As Integer
             If Integer.TryParse(ReadLineOrExit(), NumberStyles.None, CultureInfo.InvariantCulture, value) _
                AndAlso value >= minValue AndAlso value <= maxValue Then
@@ -122,7 +266,7 @@ Public Module ConsoleHelper
     ''' <summary>Reads a non-empty string.</summary>
     Public Function ReadText(prompt As String, Optional maxLength As Integer = MaxNameLength) As String
         Do
-            Console.Write(prompt)
+            WritePrompt(prompt)
             Dim raw As String = ReadLineOrExit()
             If Not String.IsNullOrWhiteSpace(raw) AndAlso raw.Trim().Length <= maxLength Then
                 Return raw.Trim()
@@ -138,7 +282,7 @@ Public Module ConsoleHelper
     ''' <summary>Reads a string that may be left empty (returns "" when the user just presses Enter).</summary>
     Public Function ReadOptionalText(prompt As String, Optional maxLength As Integer = MaxDescriptionLength) As String
         Do
-            Console.Write(prompt)
+            WritePrompt(prompt)
             Dim raw As String = ReadLineOrExit()
             If raw.Trim().Length <= maxLength Then
                 Return raw.Trim()
@@ -150,7 +294,7 @@ Public Module ConsoleHelper
     ''' <summary>Reads an ID: a whole number greater than 0.</summary>
     Public Function ReadId(prompt As String) As Integer
         Do
-            Console.Write(prompt)
+            WritePrompt(prompt)
             Dim value As Integer
             If Integer.TryParse(ReadLineOrExit(), NumberStyles.None, CultureInfo.InvariantCulture, value) _
                AndAlso value > 0 Then
@@ -195,7 +339,7 @@ Public Module ConsoleHelper
     ''' <summary>Reads an amount in pesos and returns it in centavos. allowZero = True accepts 0.</summary>
     Public Function ReadPesos(prompt As String, allowZero As Boolean) As Long
         Do
-            Console.Write(prompt)
+            WritePrompt(prompt)
             Dim centavos As Long
             Dim message As String = String.Empty
             If TryParsePesos(ReadLineOrExit(), allowZero, centavos, message) Then
@@ -211,7 +355,7 @@ Public Module ConsoleHelper
     ''' </summary>
     Public Function TryReadOptionalPesos(prompt As String, allowZero As Boolean, ByRef value As Long) As Boolean
         Do
-            Console.Write(prompt)
+            WritePrompt(prompt)
             Dim raw As String = ReadLineOrExit()
             If raw.Length = 0 Then
                 Return False
@@ -230,7 +374,7 @@ Public Module ConsoleHelper
     ''' <summary>Reads a date as yyyy-MM-dd.</summary>
     Public Function ReadDate(prompt As String) As DateTime
         Do
-            Console.Write(prompt & " (yyyy-MM-dd): ")
+            WritePrompt(prompt & " (yyyy-MM-dd): ")
             Dim value As DateTime
             If DateTime.TryParseExact(ReadLineOrExit(), "yyyy-MM-dd", CultureInfo.InvariantCulture,
                                       DateTimeStyles.None, value) Then
@@ -243,7 +387,7 @@ Public Module ConsoleHelper
     ''' <summary>Reads a date; pressing Enter means today.</summary>
     Public Function ReadDateOrToday(prompt As String) As DateTime
         Do
-            Console.Write(prompt & " (yyyy-MM-dd) [Enter = today]: ")
+            WritePrompt(prompt & " (yyyy-MM-dd) [Enter = today]: ")
             Dim raw As String = ReadLineOrExit()
             If raw.Length = 0 Then
                 Return DateTime.Today
@@ -265,7 +409,7 @@ Public Module ConsoleHelper
     ''' <summary>Reads a date; pressing Enter keeps the current value (returns False).</summary>
     Public Function TryReadOptionalDate(prompt As String, ByRef value As DateTime) As Boolean
         Do
-            Console.Write(prompt)
+            WritePrompt(prompt)
             Dim raw As String = ReadLineOrExit()
             If raw.Length = 0 Then
                 Return False
@@ -300,7 +444,7 @@ Public Module ConsoleHelper
     ''' <summary>Reads a month 1 - 12; Enter = the current month.</summary>
     Public Function ReadMonth() As Integer
         Do
-            Console.Write("Month (1-12) [Enter = current month]: ")
+            WritePrompt("Month (1-12) [Enter = current month]: ")
             Dim raw As String = ReadLineOrExit()
             If raw.Length = 0 Then
                 Return DateTime.Today.Month
@@ -318,7 +462,7 @@ Public Module ConsoleHelper
     ''' <summary>Reads a valid calendar year; Enter = the current year.</summary>
     Public Function ReadYear() As Integer
         Do
-            Console.Write("Year [Enter = current year]: ")
+            WritePrompt("Year [Enter = current year]: ")
             Dim raw As String = ReadLineOrExit()
             If raw.Length = 0 Then
                 Return DateTime.Today.Year
@@ -336,7 +480,7 @@ Public Module ConsoleHelper
     ''' <summary>Asks a yes/no question.</summary>
     Public Function Confirm(prompt As String) As Boolean
         Do
-            Console.Write(prompt & " (y/n): ")
+            WritePrompt(prompt & " (Y/N): ")
             Dim raw As String = ReadLineOrExit().ToLowerInvariant()
             If raw = "y" OrElse raw = "yes" Then
                 Return True
@@ -347,6 +491,10 @@ Public Module ConsoleHelper
             PrintError("Please answer y or n.")
         Loop
     End Function
+
+    Private Sub WritePrompt(prompt As String)
+        Console.Write("  > " & prompt)
+    End Sub
 
     ''' <summary>Asks Income or Expense and returns the matching Transaction.Type text.</summary>
     Public Function ReadTransactionType() As String
@@ -417,34 +565,35 @@ Public Module ConsoleHelper
             Return
         End If
 
-        Console.WriteLine()
-        Console.WriteLine(Fit("No.", 6) & Fit("ID", 6) & Fit("Date", 12) & Fit("Type", 9) & Fit("Wallet", 16) &
-                          Fit("Category", 16) & "Amount".PadLeft(18) & "  Description")
-        Console.WriteLine(New String("-"c, 115))
-
+        Dim rows As New List(Of String())()
         For index As Integer = 0 To transactions.Count - 1
             Dim entry As Transaction = transactions(index)
             Dim sign As String = If(entry.Type = Transaction.TypeIncome, "+", "-")
-            Console.WriteLine(Fit((index + 1).ToString(), 6) & Fit(entry.TransactionId.ToString(), 6) &
-                              Fit(entry.TransactionDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), 12) &
-                              Fit(entry.Type, 9) &
-                              Fit(LookupName(walletNames, entry.WalletId, "Wallet"), 16) &
-                              Fit(LookupName(categoryNames, entry.CategoryId, "Category"), 16) &
-                              (sign & FormatMoney(entry.AmountCentavos)).PadLeft(18) &
-                              "  " & Fit(entry.Description, 30))
+            rows.Add(New String() {(index + 1).ToString(), entry.TransactionId.ToString(),
+                                   entry.TransactionDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                                   entry.Type, sign & FormatMoney(entry.AmountCentavos)})
         Next
-
-        Console.WriteLine(New String("-"c, 115))
-        Console.WriteLine(transactions.Count.ToString() & " transaction(s).")
+        PrintTable(New String() {"No.", "ID", "Date", "Type", "Amount"}, rows,
+                   New Integer() {5, 6, 12, 10, 21}, New Integer() {1, 4})
+        Console.WriteLine()
+        For index As Integer = 0 To transactions.Count - 1
+            If index > 0 Then Console.WriteLine()
+            Dim entry As Transaction = transactions(index)
+            Dim details As String = "Wallet: " & LookupName(walletNames, entry.WalletId, "Wallet") &
+                                    " | Category: " & LookupName(categoryNames, entry.CategoryId, "Category")
+            PrintWrapped(details, "  ")
+            If Not String.IsNullOrWhiteSpace(entry.Description) Then
+                PrintWrapped("Description: " & entry.Description, "  ")
+            End If
+        Next
+        PrintInfo(transactions.Count.ToString(CultureInfo.InvariantCulture) & " transaction(s).")
     End Sub
 
     Public Sub PrintBudgetStatuses(statuses As List(Of BudgetStatus), categoryNames As Dictionary(Of Integer, String))
-        Console.WriteLine()
-        Console.WriteLine(Fit("Category", 18) & "Limit".PadLeft(16) & "Spent".PadLeft(16) &
-                          "Remaining".PadLeft(17) & "Used".PadLeft(9) & "  Status")
-        Console.WriteLine(New String("-"c, 92))
-
-        For Each status As BudgetStatus In statuses
+        Dim rows As New List(Of String())()
+        For index As Integer = 0 To statuses.Count - 1
+            If index > 0 Then Console.WriteLine()
+            Dim status As BudgetStatus = statuses(index)
             Dim label As String = "OK"
             If status.IsOverBudget Then
                 label = "OVER BUDGET"
@@ -452,14 +601,27 @@ Public Module ConsoleHelper
                 label = "NEAR LIMIT"
             End If
 
-            Console.WriteLine(Fit(LookupName(categoryNames, status.Budget.CategoryId, "Category"), 18) &
-                              FormatMoney(status.Budget.LimitCentavos).PadLeft(16) &
-                              FormatMoney(status.SpentCentavos).PadLeft(16) &
-                              FormatMoney(status.RemainingCentavos).PadLeft(17) &
-                              FormatPercent(status.PercentUsed).PadLeft(9) &
-                              "  " & label)
+            rows.Add(New String() {LookupName(categoryNames, status.Budget.CategoryId, "Category"), label})
         Next
-        Console.WriteLine(New String("-"c, 92))
+        PrintTable(New String() {"Category", "Status"}, rows, New Integer() {46, 20})
+        For Each status As BudgetStatus In statuses
+            PrintWrapped("Limit: " & FormatMoney(status.Budget.LimitCentavos) &
+                         "  |  Spent: " & FormatMoney(status.SpentCentavos) &
+                         "  |  Remaining: " & FormatMoney(status.RemainingCentavos) &
+                         "  |  Used: " & FormatPercent(status.PercentUsed), "  ")
+        Next
+    End Sub
+
+    Public Sub PrintWrapped(value As String, Optional indent As String = "")
+        Dim remaining As String = If(value, String.Empty).Trim()
+        Dim available As Integer = Math.Max(10, ContentWidth() - indent.Length)
+        While remaining.Length > available
+            Dim splitAt As Integer = remaining.LastIndexOf(" "c, available)
+            If splitAt <= 0 Then splitAt = available
+            Console.WriteLine(indent & remaining.Substring(0, splitAt).TrimEnd())
+            remaining = remaining.Substring(splitAt).TrimStart()
+        End While
+        Console.WriteLine(indent & remaining)
     End Sub
 
 End Module

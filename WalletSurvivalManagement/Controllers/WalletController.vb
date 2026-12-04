@@ -39,7 +39,7 @@ Public NotInheritable Class WalletController
         Dim balance As Long = ConsoleHelper.ReadPesos("Starting balance in pesos (0 or more): ", True)
 
         Dim newId As Integer = WalletService.CreateWallet(name, balance)
-        ConsoleHelper.PrintInfo("Wallet created (ID " & newId.ToString() & ").")
+        ConsoleHelper.PrintSuccess("Wallet created (ID " & newId.ToString() & ").")
     End Sub
 
     Private Shared Sub UpdateWallet()
@@ -72,7 +72,7 @@ Public NotInheritable Class WalletController
         End If
 
         If WalletService.UpdateWallet(walletId, newName, newBalance) Then
-            ConsoleHelper.PrintInfo("Wallet updated.")
+            ConsoleHelper.PrintSuccess("Wallet updated.")
         Else
             ConsoleHelper.PrintError("That wallet was not found.")
         End If
@@ -90,7 +90,7 @@ Public NotInheritable Class WalletController
         End If
 
         If WalletService.DeleteWallet(walletId) Then
-            ConsoleHelper.PrintInfo("Wallet deleted.")
+            ConsoleHelper.PrintSuccess("Wallet deleted.")
         Else
             ConsoleHelper.PrintError("That wallet was not found.")
         End If

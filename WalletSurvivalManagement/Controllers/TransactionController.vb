@@ -206,7 +206,7 @@ Public NotInheritable Class TransactionController
         End If
 
         If TransactionService.UpdateTransaction(entry) Then
-            ConsoleHelper.PrintInfo("Transaction updated.")
+            ConsoleHelper.PrintSuccess("Transaction updated.")
         Else
             ConsoleHelper.PrintError("That transaction was not found.")
         End If
@@ -231,7 +231,7 @@ Public NotInheritable Class TransactionController
         End If
 
         If TransactionService.DeleteTransaction(transactionId) Then
-            ConsoleHelper.PrintInfo("Transaction deleted.")
+            ConsoleHelper.PrintSuccess("Transaction deleted.")
         Else
             ConsoleHelper.PrintError("That transaction was not found.")
         End If

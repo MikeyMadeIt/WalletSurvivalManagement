@@ -18,6 +18,6 @@ Public NotInheritable Class IncomeView
     End Sub
 
     Public Shared Sub DisplayRecorded(transactionId As Integer)
-        ConsoleHelper.PrintInfo("Income recorded (transaction ID " & transactionId.ToString() & ").")
+        ConsoleHelper.PrintSuccess("Income recorded (transaction ID " & transactionId.ToString() & ").")
     End Sub
 End Class

@@ -11,6 +11,6 @@ Public NotInheritable Class MainMenuView
     End Sub
 
     Public Shared Sub DisplayGoodbye()
-        Console.WriteLine("Goodbye!")
+        ConsoleHelper.PrintInfo("Goodbye!")
     End Sub
 End Class
