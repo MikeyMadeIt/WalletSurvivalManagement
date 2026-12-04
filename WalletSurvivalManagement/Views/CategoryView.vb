@@ -19,16 +19,13 @@ Public NotInheritable Class CategoryView
             Return
         End If
 
-        Console.WriteLine()
-        Console.WriteLine(ConsoleHelper.Fit("No.", 6) & ConsoleHelper.Fit("ID", 8) &
-                          ConsoleHelper.Fit("Type", 14) & "Name")
-        Console.WriteLine(New String("-"c, 60))
+        Dim rows As New List(Of String())()
         For index As Integer = 0 To categories.Count - 1
             Dim category As Category = categories(index)
-            Console.WriteLine(ConsoleHelper.Fit((index + 1).ToString(), 6) &
-                              ConsoleHelper.Fit(category.CategoryId.ToString(), 8) &
-                              ConsoleHelper.Fit(category.Type, 14) & category.Name)
+            rows.Add(New String() {(index + 1).ToString(), category.CategoryId.ToString(), category.Type, category.Name})
         Next
+        ConsoleHelper.PrintTable(New String() {"No.", "ID", "Type", "Category"}, rows,
+                                 New Integer() {6, 8, 14, 38}, New Integer() {1})
     End Sub
 
     Public Shared Function ReadNewCategory() As Category

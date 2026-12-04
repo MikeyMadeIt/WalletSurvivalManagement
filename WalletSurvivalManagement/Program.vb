@@ -4,14 +4,14 @@ Module Program
             DatabaseInitializer.Initialize()
             WalletService.NormalizeWalletIds()
         Catch ex As Exception
-            Console.WriteLine("Database error: " & ex.Message)
-            Console.WriteLine("Press Enter to exit...")
+            ConsoleHelper.PrintError("Database initialization failed: " & ex.Message)
+            ConsoleHelper.PrintInfo("Press Enter to exit.")
             Console.ReadLine()
             Return
         End Try
 
-        Console.WriteLine("Database ready at:")
-        Console.WriteLine(DatabaseConnection.DatabasePath)
+        ConsoleHelper.PrintInfo("Database ready.")
+        ConsoleHelper.PrintWrapped("Path: " & DatabaseConnection.DatabasePath, "  ")
 
         MainController.Run()
     End Sub

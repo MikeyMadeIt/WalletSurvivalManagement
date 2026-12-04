@@ -20,16 +20,12 @@ Public NotInheritable Class WalletView
             ConsoleHelper.PrintInfo("No wallets yet.")
             Return
         End If
-        Console.WriteLine(ConsoleHelper.Fit("ID", 6) & ConsoleHelper.Fit("Name", 24) & "Balance".PadLeft(20))
-        Console.WriteLine(New String("-"c, 50))
+        Dim rows As New List(Of String())()
         For Each wallet As Wallet In wallets
-            Console.WriteLine(ConsoleHelper.Fit(wallet.WalletId.ToString(), 6) &
-                              ConsoleHelper.Fit(wallet.Name, 24) &
-                              ConsoleHelper.FormatMoney(wallet.BalanceCentavos).PadLeft(20))
+            rows.Add(New String() {wallet.WalletId.ToString(), wallet.Name, ConsoleHelper.FormatMoney(wallet.BalanceCentavos)})
         Next
-        Console.WriteLine(New String("-"c, 50))
-        Console.WriteLine(ConsoleHelper.Fit("", 6) & ConsoleHelper.Fit("TOTAL", 24) &
-                          ConsoleHelper.FormatMoney(totalCentavos).PadLeft(20))
+        rows.Add(New String() {String.Empty, "TOTAL", ConsoleHelper.FormatMoney(totalCentavos)})
+        ConsoleHelper.PrintTable(New String() {"ID", "Wallet", "Balance"}, rows, New Integer() {6, 29, 21}, New Integer() {0, 2})
     End Sub
 
     Public Shared Sub DisplaySurvivalEstimate(days As Decimal?)

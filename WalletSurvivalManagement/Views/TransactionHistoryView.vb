@@ -23,7 +23,7 @@ Public NotInheritable Class TransactionHistoryView
     End Sub
 
     Public Shared Sub DisplayUpdateInstructions(transactionType As String)
-        Console.WriteLine("Press Enter at a prompt to keep the current value. The type (" & transactionType & ") cannot be changed.")
+        ConsoleHelper.PrintInfo("Press Enter at a prompt to keep the current value. The type (" & transactionType & ") cannot be changed.")
     End Sub
 
     Public Shared Sub DisplayTransactions(transactions As List(Of Transaction),
@@ -39,14 +39,13 @@ Public NotInheritable Class TransactionHistoryView
             Return
         End If
         Dim grandTotal As Long = 0L
-        Console.WriteLine(ConsoleHelper.Fit("Category", 24) & "Total".PadLeft(20))
-        Console.WriteLine(New String("-"c, 44))
+        Dim rows As New List(Of String())()
         For Each pair As KeyValuePair(Of Integer, Long) In totals
-            Console.WriteLine(ConsoleHelper.Fit(ConsoleHelper.LookupName(categoryNames, pair.Key, "Category"), 24) &
-                              ConsoleHelper.FormatMoney(pair.Value).PadLeft(20))
+            rows.Add(New String() {ConsoleHelper.LookupName(categoryNames, pair.Key, "Category"),
+                                   ConsoleHelper.FormatMoney(pair.Value)})
             grandTotal += pair.Value
         Next
-        Console.WriteLine(New String("-"c, 44))
-        Console.WriteLine(ConsoleHelper.Fit("TOTAL", 24) & ConsoleHelper.FormatMoney(grandTotal).PadLeft(20))
+        rows.Add(New String() {"TOTAL", ConsoleHelper.FormatMoney(grandTotal)})
+        ConsoleHelper.PrintTable(New String() {"Category", "Total"}, rows, New Integer() {37, 21}, New Integer() {1})
     End Sub
 End Class

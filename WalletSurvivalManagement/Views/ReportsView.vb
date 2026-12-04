@@ -1,6 +1,7 @@
 Option Strict On
 
 Imports System
+Imports System.Collections.Generic
 Imports System.Globalization
 
 ''' <summary>Console presentation for reports.</summary>
@@ -22,15 +23,14 @@ Public NotInheritable Class ReportsView
             ConsoleHelper.PrintInfo("No expenses found for that period.")
             Return
         End If
-        Console.WriteLine(ConsoleHelper.Fit("Category", 24) & "Total".PadLeft(20) & "Share".PadLeft(10))
-        Console.WriteLine(New String("-"c, 54))
+        Dim rows As New List(Of String())()
         For Each line As ExpenseCategoryTotal In report.Categories
-            Console.WriteLine(ConsoleHelper.Fit(line.CategoryName, 24) &
-                              ConsoleHelper.FormatMoney(line.TotalCentavos).PadLeft(20) &
-                              ConsoleHelper.FormatPercent(line.PercentOfTotal).PadLeft(10))
+            rows.Add(New String() {line.CategoryName, ConsoleHelper.FormatMoney(line.TotalCentavos),
+                                   ConsoleHelper.FormatPercent(line.PercentOfTotal)})
         Next
-        Console.WriteLine(New String("-"c, 54))
-        Console.WriteLine(ConsoleHelper.Fit("TOTAL", 24) & ConsoleHelper.FormatMoney(report.GrandTotalCentavos).PadLeft(20))
+        rows.Add(New String() {"TOTAL", ConsoleHelper.FormatMoney(report.GrandTotalCentavos), String.Empty})
+        ConsoleHelper.PrintTable(New String() {"Category", "Total", "Share"}, rows,
+                                 New Integer() {28, 22, 10}, New Integer() {1, 2})
     End Sub
 
     Public Shared Sub DisplayBudgetReport(report As BudgetReport, month As Integer, year As Integer)
@@ -41,11 +41,11 @@ Public NotInheritable Class ReportsView
             Return
         End If
         ConsoleHelper.PrintBudgetStatuses(report.Statuses, report.CategoryNames)
-        Console.WriteLine("Total limit:     " & ConsoleHelper.FormatMoney(report.TotalLimitCentavos))
-        Console.WriteLine("Total spent:     " & ConsoleHelper.FormatMoney(report.TotalSpentCentavos))
-        Console.WriteLine("Total remaining: " & ConsoleHelper.FormatMoney(report.TotalRemainingCentavos))
+        ConsoleHelper.PrintWrapped("Total limit: " & ConsoleHelper.FormatMoney(report.TotalLimitCentavos))
+        ConsoleHelper.PrintWrapped("Total spent: " & ConsoleHelper.FormatMoney(report.TotalSpentCentavos))
+        ConsoleHelper.PrintWrapped("Total remaining: " & ConsoleHelper.FormatMoney(report.TotalRemainingCentavos))
         If report.OverBudgetCount > 0 Then
-            Console.WriteLine("Over budget:     " & report.OverBudgetCount.ToString() & " categor" &
+            ConsoleHelper.PrintWarning("Over budget: " & report.OverBudgetCount.ToString() & " categor" &
                               If(report.OverBudgetCount = 1, "y", "ies"))
         End If
     End Sub

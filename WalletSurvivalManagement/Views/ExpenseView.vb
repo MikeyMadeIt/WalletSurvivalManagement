@@ -18,6 +18,6 @@ Public NotInheritable Class ExpenseView
     End Sub
 
     Public Shared Sub DisplayRecorded(transactionId As Integer)
-        ConsoleHelper.PrintInfo("Expense recorded (transaction ID " & transactionId.ToString() & ").")
+        ConsoleHelper.PrintSuccess("Expense recorded (transaction ID " & transactionId.ToString() & ").")
     End Sub
 End Class

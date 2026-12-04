@@ -18,29 +18,30 @@ Public NotInheritable Class SavingsView
             ConsoleHelper.PrintInfo("No savings goals yet.")
             Return
         End If
-        Console.WriteLine()
-        Console.WriteLine(ConsoleHelper.Fit("No.", 6) & ConsoleHelper.Fit("ID", 6) & ConsoleHelper.Fit("Goal", 20) & "Saved".PadLeft(16) &
-                          "Target".PadLeft(16) & "Remaining".PadLeft(16) & "Progress".PadLeft(10) & "  Status")
-        Console.WriteLine(New String("-"c, 106))
+        Dim rows As New List(Of String())()
         For index As Integer = 0 To goals.Count - 1
             Dim progress As SavingsProgress = goals(index)
-            Console.WriteLine(ConsoleHelper.Fit((index + 1).ToString(), 6) &
-                              ConsoleHelper.Fit(progress.Goal.GoalId.ToString(), 6) &
-                              ConsoleHelper.Fit(progress.Goal.Name, 20) &
-                              ConsoleHelper.FormatMoney(progress.Goal.SavedCentavos).PadLeft(16) &
-                              ConsoleHelper.FormatMoney(progress.Goal.TargetCentavos).PadLeft(16) &
-                              ConsoleHelper.FormatMoney(progress.RemainingCentavos).PadLeft(16) &
-                              ConsoleHelper.FormatPercent(progress.PercentSaved).PadLeft(10) &
-                              "  " & If(progress.IsReached, "Reached", "In progress"))
+            rows.Add(New String() {(index + 1).ToString(), progress.Goal.GoalId.ToString(),
+                                   progress.Goal.Name, If(progress.IsReached, "Reached", "In progress")})
         Next
-        Console.WriteLine(New String("-"c, 106))
+        ConsoleHelper.PrintTable(New String() {"No.", "ID", "Savings goal", "Status"}, rows,
+                                 New Integer() {6, 6, 38, 18}, New Integer() {1})
+        Console.WriteLine()
+        For index As Integer = 0 To goals.Count - 1
+            If index > 0 Then Console.WriteLine()
+            Dim progress As SavingsProgress = goals(index)
+            ConsoleHelper.PrintWrapped("Saved: " & ConsoleHelper.FormatMoney(progress.Goal.SavedCentavos) &
+                                       "  |  Target: " & ConsoleHelper.FormatMoney(progress.Goal.TargetCentavos), "  ")
+            ConsoleHelper.PrintWrapped("Remaining: " & ConsoleHelper.FormatMoney(progress.RemainingCentavos) &
+                                       "  |  Progress: " & ConsoleHelper.FormatPercent(progress.PercentSaved), "  ")
+        Next
     End Sub
 
     Public Shared Sub DisplayContribution(amount As Long, progress As SavingsProgress)
-        ConsoleHelper.PrintInfo("Contributed " & ConsoleHelper.FormatMoney(amount) & " to '" & progress.Goal.Name & "'.")
+        ConsoleHelper.PrintSuccess("Contributed " & ConsoleHelper.FormatMoney(amount) & " to '" & progress.Goal.Name & "'.")
         ConsoleHelper.PrintInfo("Saved " & ConsoleHelper.FormatMoney(progress.Goal.SavedCentavos) & " of " &
                                 ConsoleHelper.FormatMoney(progress.Goal.TargetCentavos) & " (" &
                                 ConsoleHelper.FormatPercent(progress.PercentSaved) & ").")
-        If progress.IsReached Then ConsoleHelper.PrintInfo("Goal reached!")
+        If progress.IsReached Then ConsoleHelper.PrintSuccess("Goal reached!")
     End Sub
 End Class

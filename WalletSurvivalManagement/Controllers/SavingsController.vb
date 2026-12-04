@@ -41,7 +41,7 @@ Public NotInheritable Class SavingsController
         Dim target As Long = ConsoleHelper.ReadPesos("Target amount in pesos: ", False)
 
         Dim newId As Integer = SavingsService.CreateGoal(name, target)
-        ConsoleHelper.PrintInfo("Goal created (ID " & newId.ToString() & ").")
+        ConsoleHelper.PrintSuccess("Goal created (ID " & newId.ToString() & ").")
     End Sub
 
     Private Shared Sub UpdateGoal()
@@ -77,7 +77,7 @@ Public NotInheritable Class SavingsController
         End If
 
         If SavingsService.UpdateGoal(goalId, newName, newTarget) Then
-            ConsoleHelper.PrintInfo("Goal updated.")
+            ConsoleHelper.PrintSuccess("Goal updated.")
         Else
             ConsoleHelper.PrintError("No goal with ID " & goalId.ToString() & " was found.")
         End If
@@ -118,7 +118,7 @@ Public NotInheritable Class SavingsController
         End If
 
         If SavingsService.DeleteGoal(goalId) Then
-            ConsoleHelper.PrintInfo("Goal deleted.")
+            ConsoleHelper.PrintSuccess("Goal deleted.")
         Else
             ConsoleHelper.PrintError("No goal with ID " & goalId.ToString() & " was found.")
         End If
